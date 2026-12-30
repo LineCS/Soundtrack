@@ -248,6 +248,53 @@ describe('forløb', () => {
     s = await flow(p.ev, 'pause'); expect(s.entry.deadline).toBeNull(); expect(s.entry.remaining_ms).toBeGreaterThan(55000)
     s = await flow(p.ev, 'resume'); expect(new Date(s.entry.deadline).getTime() - Date.now()).toBeGreaterThan(50000)
   })
+  const timed = async (n = 4) => {
+    const p = await party(n), q = p.q[1]
+    await rpc('admin_save_question', { p_session: S, p_event: p.ev, p_id: q.id, p_data: { title: 'x', config: { ...q.config, time_limit: 60 } } })
+    for (let i = 0; i < Math.min(n, 4); i++) await rpc('guest_save_answer', { p_token: p.guests[i].t, p_question: q.id, p_vals: song(i) })
+    await flow(p.ev, 'start_pool'); const s = await flow(p.ev, 'next')
+    return { ...p, e: s.entry.id as string, state: () => rpc('admin_state', { p_session: S, p_event: p.ev }), left: (sec: number) => sql(`update quiz.entries set deadline = now() + make_interval(secs => $2) where id=$1`, [s.entry.id, sec]) }
+  }
+  const up = (ev: string) => rpc<boolean>('time_up', { p_event: ev })
+  it('når tiden er gået, tages præcis ét trin, uanset hvor mange der melder det', async () => {
+    const p = await timed(12); const v0 = (await p.state()).event.version
+    expect(await up(p.ev)).toBe(false) // for tidligt
+    await p.left(-1); expect(await up(p.ev)).toBe(false) // valg, der ikke er sendt, kan stadig nå ind
+    await p.left(-3); const r = await Promise.all(Array.from({ length: 30 }, () => up(p.ev)))
+    expect(r.filter(Boolean)).toHaveLength(1)
+    let s = await p.state(); expect(s.event.version).toBe(v0 + 1); expect(s.entry.part).toBe('music'); expect(s.entry.phase).toBe('guessing')
+    expect(new Date(s.entry.deadline).getTime() - Date.now()).toBeGreaterThan(57000)
+    await p.left(-3); expect((await Promise.all(Array.from({ length: 30 }, () => up(p.ev)))).filter(Boolean)).toHaveLength(1)
+    s = await p.state(); expect(s.entry.phase).toBe('locked'); expect(s.entry.step).toBe(0)
+    expect(await up(p.ev)).toBe(false); expect((await p.state()).entry.phase).toBe('locked') // facit venter på quizmasteren
+  })
+  it('et tryk i samme øjeblik, som tiden går, springer aldrig et trin over', async () => {
+    const p = await timed()
+    for (let i = 0; i < 12; i++) {
+      await sql(`update quiz.entries set part = 1, phase = 'guessing' where id=$1`, [p.e]); await p.left(-3)
+      const v = (await p.state()).event.version
+      const press = () => rpc('admin_flow', { p_session: S, p_event: p.ev, p_action: 'next_part', p_version: v, p_arg: null })
+      const r = await Promise.all(i % 2 ? [press(), up(p.ev), up(p.ev)] : [up(p.ev), up(p.ev), press()])
+      const s = await p.state(); expect(s.event.version).toBe(v + 1); expect(s.entry.part).toBe('music'); expect(s.entry.phase).toBe('guessing')
+      expect(r.filter((x) => x === true || (x as any)?.stale === false)).toHaveLength(1)
+    }
+  })
+  it('valg, der ikke er sendt, tæller med, når tiden går', async () => {
+    const p = await timed(); const owner = (await sql('select owner_id from quiz.entries where id=$1', [p.e]))[0].owner_id
+    const g = p.guests.find((x) => x.id !== owner)!
+    await p.left(-1); await guess(g, p.e, { person: owner }, false); await p.left(-3); await up(p.ev)
+    await guess(g, p.e, { title: song(p.guests.findIndex((x) => x.id === owner)).title }, false, 'music'); await p.left(-3); await up(p.ev)
+    const pts = await sql('select category, points from quiz.scores where entry_id=$1 and participant_id=$2 and points > 0', [p.e, g.id])
+    expect(pts.map((x: any) => x.category).sort()).toEqual(['person', 'title'])
+  })
+  it('pause lige ved nul holder quizzen stille, til der fortsættes', async () => {
+    const p = await timed(); await p.left(0.4); await flow(p.ev, 'pause')
+    await new Promise((r) => setTimeout(r, 2700)); expect(await up(p.ev)).toBe(false)
+    const s = await p.state(); expect(s.entry.part).toBe('person'); expect(s.event.paused).toBe(true); expect(s.entry.remaining_ms).toBeLessThan(500)
+    await flow(p.ev, 'resume'); expect(await up(p.ev)).toBe(false)
+    await new Promise((r) => setTimeout(r, 2600)); expect(await up(p.ev)).toBe(true); expect((await p.state()).entry.part).toBe('music')
+    await p.left(-1); await flow(p.ev, 'pause'); expect(await up(p.ev)).toBe(false); expect((await flow(p.ev, 'resume')).entry.phase).toBe('guessing')
+  }, 20000)
   it('rækkefølgen er fast, spring over og tilbage virker, og sene svar kommer med', async () => {
     const p = await startRound(4)
     const order = () => sql('select id from quiz.entries where queue=$1 order by position', [p.ev]).then((r) => r.map((x) => x.id))

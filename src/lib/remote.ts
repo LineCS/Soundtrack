@@ -33,6 +33,16 @@ export function useNext(event: string | undefined) {
   return { next, busy, msg }
 }
 
+/** Sætter quizzen på pause. Skifter trinnet i samme øjeblik, prøves der igen, for en pause er altid ment. */
+export async function pauseQuiz(session: string, event: string) {
+  for (let i = 0; i < 4; i++) {
+    const s = await rpc<AdminState>('admin_state', { p_session: session, p_event: event })
+    if (s.event.paused) return
+    const r = await rpc<{ stale: boolean }>('admin_flow', { p_session: session, p_event: event, p_action: 'pause', p_version: s.event.version, p_arg: null })
+    if (!r.stale) return
+  }
+}
+
 /** Mellemrum, Enter, højre pil og Page Down (de fleste præsentationsfjernbetjeninger) tager næste trin. */
 export function useNextKey(next: () => void) {
   useEffect(() => {

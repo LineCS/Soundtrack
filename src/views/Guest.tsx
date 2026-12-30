@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, explain, rpc, rpcRetry } from '../lib/api'
 import { LABEL, list, newToken } from '../lib/logic'
 import type { Cat, Entry, Guess, GuestQuestion, GuestState, Vals } from '../lib/types'
-import { useCountdown, useLive } from '../lib/useLive'
+import { useCountdown, useLive, useTimeUp } from '../lib/useLive'
 import { Award, Board, Note, Prose, Vinyl } from '../ui/bits'
 import { adminSession } from '../lib/remote'
 import { CategoryForm, clearGone } from './CategoryForm'
@@ -99,6 +99,8 @@ function useAnswers(token: string, state: GuestState | null, refresh: () => Prom
 
 function Session({ token, code, onLost }: { token: string; code: string; onLost: () => void }) {
   const { state, error, offline, refresh, offset } = useLive<GuestState>('guest_state', { p_token: token }, ['flow'])
+  const [spread] = useState(() => 400 + Math.random() * 800)
+  useTimeUp(state?.event, state?.entry, offset, refresh, spread)
   const answers = useAnswers(token, state, refresh)
   const [open, setOpen] = useState<string | null>(null)
   const [mine, setMine] = useState(false)
@@ -167,7 +169,8 @@ function Overview({ state, token, vals, flush, saving, err, onOpen, onDone, refr
 function Live({ state, token, offset, edit }: { state: GuestState; token: string; offset: number; edit: React.ReactNode }) {
   const { event: ev, me } = state
   const percent = ev.ranking === 'percent'
-  if (ev.paused) return <Center title="Vi holder pause" text="Skål. Telefonen vågner selv, når vi fortsætter." edit={edit} />
+  const rest = state.entry?.phase === 'guessing' ? state.entry.remaining_ms : null
+  if (ev.paused) return <Center title="Vi holder pause" text={rest != null ? `Der er ${Math.ceil(rest / 1000)} sekunder tilbage, når vi fortsætter.` : 'Skål. Telefonen vågner selv, når vi fortsætter.'} edit={edit} />
   if (ev.screen === 'entry' && state.entry) return <Guessing key={state.entry.id + state.entry.part} state={state} entry={state.entry} token={token} offset={offset} edit={edit} />
   if (ev.screen === 'round_intro') return <Center title={state.queue?.kind === 'round' ? state.queue.title : 'Nu begynder vi'} text="Lyt, gæt musikken, og find ud af, hvem der har valgt den." spin edit={edit} />
   if (ev.screen === 'round_done') return <Center title={state.queue?.kind === 'round' ? 'Runden er slut' : 'Alle bekendelser er afsløret'} text="Læg telefonen, og snak videre." edit={edit} />
@@ -201,11 +204,18 @@ function Guessing({ state, entry, token, offset, edit }: { state: GuestState; en
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
   const left = useCountdown(entry.deadline, offset)
   const open = entry.phase === 'guessing' && left !== 0
+  const latest = useRef(g); const dirty = useRef(!was && store.get(slot) != null)
   const timer = useRef(0); const chain = useRef<Promise<unknown>>(Promise.resolve())
-  const save = (v: Guess, confirm: boolean) => { const p = chain.current.then(() => rpcRetry('guest_save_guess', { p_token: token, p_entry: entry.id, p_part: entry.part, p_vals: v, p_confirm: confirm }, confirm ? 5 : 1)); chain.current = p.catch(() => {}); return p }
+  const save = (v: Guess, confirm: boolean) => { const p = chain.current.then(() => rpcRetry('guest_save_guess', { p_token: token, p_entry: entry.id, p_part: entry.part, p_vals: v, p_confirm: confirm }, confirm ? 5 : 2)).then(() => { if (latest.current === v) dirty.current = false }); chain.current = p.catch(() => {}); return p }
   useEffect(() => { window.scrollTo(0, 0); return () => clearTimeout(timer.current) }, [])
+  // Et valg, der ikke er nået frem, sendes med det samme efter en pause eller genindlæsning og igen, når tiden er gået.
+  useEffect(() => {
+    if (entry.phase !== 'guessing' || !dirty.current) return
+    clearTimeout(timer.current); void save(g, false).catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [left === 0])
   const set = (k: Cat, v: Guess['person'] | string) => {
-    const n = { ...g, [k]: v } as Guess; setG(n); store.set(slot, JSON.stringify(n)); setErr('')
+    const n = { ...g, [k]: v } as Guess; setG(n); latest.current = n; dirty.current = true; store.set(slot, JSON.stringify(n)); setErr('')
     // Kladden gemmes også, så et svar ikke går tabt, hvis der lukkes, før man når at trykke.
     clearTimeout(timer.current); timer.current = window.setTimeout(() => void save(n, false).catch(() => {}), k === 'person' ? 250 : 900)
   }

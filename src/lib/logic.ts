@@ -43,6 +43,7 @@ export function guide(s: AdminState): string {
   if (ev.paused) return `${tap}, når I er klar igen.`
   if (ev.screen === 'entry' && entry) {
     const all = (entry.guessed ?? 0) >= (entry.expected ?? 1)
+    if (entry.phase === 'guessing' && entry.deadline && !all) return entry.part !== entry.parts.at(-1) ? `Quizzen går selv videre til musikken, når tiden er gået. ${tap}, hvis I er klar før.` : `Der lukkes selv for svar, når tiden er gået. ${tap}, hvis I er klar før.`
     if (entry.phase === 'guessing' && entry.part === 'person') return all ? `Alle har svaret. ${tap}.` : `Læs teksten højt. Gæsterne gætter på deres telefon, hvem der har valgt den. ${tap}, når de fleste har svaret.`
     if (entry.phase === 'guessing') return all ? `Alle har svaret. ${tap}.` : `Nu gætter gæsterne nummeret på deres telefon. ${tap}, når de fleste har svaret.`
     if (entry.phase === 'locked') return `Ingen kan ændre deres svar nu. ${tap}, så kommer facit på TV’et ét trin ad gangen.`

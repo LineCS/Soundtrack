@@ -129,5 +129,5 @@ dialog { border: 0; border-radius: 1.2rem; padding: 0; background: #1a2453; colo
 .tv-ask { font-size: 2.1em; color: var(--gold); text-wrap: balance; }
 
 /* Quizmasterens knap på gæsteskærmen og genvejen på TV */
-.remote { position: sticky; top: 0; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; padding: calc(.5rem + env(safe-area-inset-top)) 1rem .5rem; background: #1c2757; box-shadow: 0 1px 0 var(--line); } .remote .btn { flex: 1; min-height: 3.2rem; display: grid; line-height: 1.2; } .remote .btn small { font-weight: 400; } .remote span { flex: 1; color: var(--mute); } .remote a { padding: .7rem 0; } .remote p { flex-basis: 100%; }
+.remote { position: sticky; top: 0; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; padding: calc(.5rem + env(safe-area-inset-top)) 1rem .5rem; background: #1c2757; box-shadow: 0 1px 0 var(--line); } .remote .btn { flex: 1; min-height: 3.2rem; display: grid; line-height: 1.2; } .remote .btn.pause { flex: none; padding-inline: 1.1rem; } .remote .btn small { font-weight: 400; } .remote span { flex: 1; color: var(--mute); } .remote a { padding: .7rem 0; } .remote p { flex-basis: 100%; }
 .tv-key { position: absolute; bottom: 1.3em; left: 1.4em; font-size: .8em; color: var(--mute); }

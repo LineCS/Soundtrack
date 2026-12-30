@@ -156,7 +156,7 @@ await admin.getByText('Ret point eller godkend').click(); await admin.locator('.
 const hans = admin.getByRole('row', { name: /^Hans/ }); ok(!(await hans.innerText()).startsWith('Hans\t–') || (await hans.innerText()).includes('egen'), 'Et gæt uden tryk på “Send” tæller som kladde')
 
 // --- Pause, og to besvarelser mere
-await go('Næste besvarelse'); await btn(admin, 'Pause', true).click(); await guests[1].getByText('Vi holder pause').waitFor(); await tv.getByText('Pause', { exact: true }).waitFor(); await go('Fortsæt'); ok(true, 'Pause og genoptagelse når telefoner og TV')
+await go('Næste besvarelse'); await btn(admin, /^Pause/).click(); await guests[1].getByText('Vi holder pause').waitFor(); await tv.getByText('Pause', { exact: true }).waitFor(); await go('Fortsæt'); ok(true, 'Pause og genoptagelse når telefoner og TV')
 await play(1); ok(true, 'En telefon uden net kommer igennem, når forbindelsen er tilbage')
 const finish = async () => { await go('Luk for gæt'); await admin.getByText('Lukket for svar').waitFor(); for (let i = 0; i < 6 && await main().filter({ hasText: /Afslør|Vis/ }).count(); i++) { const n = await admin.locator('.reveal-list .on').count(); await main().click(); await admin.waitForFunction((n) => document.querySelectorAll('.reveal-list .on').length > n, n) } }
 await finish()
@@ -172,9 +172,9 @@ ok(true, 'Quizzen kan afsluttes midt i en besvarelse, og vinderne kåres')
 // Quizmasteren styrer fra sin egen gæsteskærm og fra TV'et i samme browser
 { const p = await admin.context().newPage(); p.on('pageerror', (e) => errors.push('boss: ' + e.message)); await p.setViewportSize({ width: 390, height: 844 })
   await go2('Tilbage til quizzen'); await p.goto(`${BASE}#/e/${code}`); await p.getByLabel('Dit navn').fill('Chefen'); await btn(p, 'Kom i gang').click()
-  const rb = p.locator('.remote .btn'); await rb.waitFor(); const before = await admin.evaluate(() => localStorage.getItem('quizmaster')); ok(!!before, 'Den gule knap vises på quizmasterens egen gæsteskærm')
+  const rb = p.locator('.remote .btn:not(.pause)'); await rb.waitFor(); const before = await admin.evaluate(() => localStorage.getItem('quizmaster')); ok(!!before, 'Den gule knap vises på quizmasterens egen gæsteskærm')
   ok(await guests[0].locator('.remote').count() === 0, 'Andre gæster ser den ikke')
-  const l0 = await rb.innerText(); await rb.dblclick(); await p.waitForFunction((l) => document.querySelector('.remote .btn')?.innerText !== l, l0); await p.waitForTimeout(400); await shot(p, 'boss-telefon')
+  const l0 = await rb.innerText(); await rb.dblclick(); await p.waitForFunction((l) => document.querySelector('.remote .btn:not(.pause)')?.innerText !== l, l0); await p.waitForTimeout(400); await shot(p, 'boss-telefon')
   const l1 = await rb.innerText(); await p.waitForTimeout(3000); ok(await rb.innerText() === l1 && await main().innerText() === l1, 'Dobbelttryk på gæsteskærmen giver kun ét trin'); console.log('  ', [l0, l1].map((x) => x.split('\n')[0]).join(' -> '))
   const t2 = await admin.context().newPage(); await t2.setViewportSize({ width: 1920, height: 1080 }); await t2.goto(tvUrl); await t2.locator('.tv-ctl .next').waitFor(); await t2.waitForTimeout(500); await shot(t2, 'tv-tast')
   await t2.keyboard.press(' '); await t2.keyboard.press('ArrowRight'); await rb.filter({ hasNotText: l1.split('\n')[0] }).waitFor(); const l2 = await rb.innerText(); await admin.waitForTimeout(3000); ok(await main().innerText() === l2, 'Mellemrum på TV-visningen tager ét trin, også ved hurtige tryk')
@@ -184,8 +184,9 @@ ok(true, 'Quizzen kan afsluttes midt i en besvarelse, og vinderne kåres')
   // Når tiden er gået, lukkes der for svar, men quizzen går aldrig videre af sig selv
   await admin.getByRole('link', { name: 'Opsætning' }).click(); await admin.getByLabel(/^Tid til at svare/).fill('10'); await btn(admin, 'Gem', true).click(); await admin.getByText('Gemt', { exact: true }).waitFor(); await admin.getByRole('link', { name: 'Quiz', exact: true }).click()
   for (let i = 0; i < 9 && !/Næste besvarelse/.test(await main().innerText()); i++) { const l = await main().innerText(); await main().click(); await main().filter({ hasNotText: l.split('\n')[0] }).waitFor() }
-  await go('Næste besvarelse'); await tv.getByText('Tiden er gået').waitFor(); await guests[0].getByText('Tiden er gået').waitFor(); await tv.waitForTimeout(1200); await shot(tv, 'tv-tid'); await shot(guests[0], 'gaest-tid'); await tv.waitForTimeout(3000)
-  ok(/Videre til musikken|Luk for gæt/.test(await main().innerText()) && await tv.getByText('Tiden er gået').count() === 1, 'Efter tiden er der lukket for svar på telefon og TV, og quizzen venter på quizmasteren')
+  await go('Næste besvarelse'); await tv.getByText('Tiden er gået').waitFor(); await guests[0].getByText('Tiden er gået').waitFor(); await shot(tv, 'tv-tid'); await shot(guests[0], 'gaest-tid')
+  await tv.getByText('Der er lukket for svar').waitFor(); await tv.waitForTimeout(3000)
+  ok(/Afslør/.test(await main().innerText()) && await tv.locator('.tv-now').count() === 0, 'Quizzen lukker selv for svar, og facit venter på quizmasteren')
   await btn(admin, 'Afslut og kår').click(); await btn(admin, 'Gå til kåringen').last().click(); for (const l of ['menneskekender', 'musikekspert', 'samlede vinder', 'hele stillingen']) await go(l) }
 await shot(guests[0], 'gaest-slut')
 await admin.getByRole('link', { name: 'Resultater' }).click(); await admin.locator('.board').first().waitFor(); await shot(admin, 'admin-resultater', { fullPage: true })

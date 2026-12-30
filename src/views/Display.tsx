@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { LABEL, appUrl, fmtScore, list, primaryAction } from '../lib/logic'
 import { adminSession, useNext, useNextKey } from '../lib/remote'
 import type { AdminState, DisplayState, Entry, Standing } from '../lib/types'
-import { useCountdown, useLive, useWakeLock } from '../lib/useLive'
+import { useCountdown, useFresh, useLive, useTimeUp, useWakeLock } from '../lib/useLive'
 import { Award, Vinyl } from '../ui/bits'
 
 export function Display({ token }: { token: string }) {
@@ -11,14 +11,16 @@ export function Display({ token }: { token: string }) {
   const [full, setFull] = useState(false)
   const [boss] = useState(adminSession)
   const { next, busy, msg } = useNext(state?.event.id)
-  useNextKey(useCallback(() => void next().then(refresh), [next, refresh]))
+  const fresh = useFresh(state?.entry)
+  useNextKey(useCallback(() => { if (!fresh) void next().then(refresh) }, [next, refresh, fresh]))
+  useTimeUp(state?.event, state?.entry, offset, refresh)
   useWakeLock()
   useEffect(() => { const f = () => setFull(!!document.fullscreenElement); document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f) }, [])
   if (error) return <main className="tv"><div className="tv-center"><Vinyl /><h1>Linket virker ikke</h1><p className="lede">Åbn TV-visningen igen fra kontrolpanelet.</p></div></main>
   return <main className="tv">
     {state ? <Scene s={state} offset={offset} /> : <div className="tv-center"><Vinyl spin /></div>}
     <div className="tv-ctl">{!full && document.fullscreenEnabled && <button onClick={(e) => { e.currentTarget.blur(); void document.documentElement.requestFullscreen().catch(() => {}) }}>Fuld skærm</button>}
-      {boss && state && <NextButton session={boss} event={state.event.id} version={state.event.version} busy={busy} next={next} refresh={refresh} />}</div>
+      {boss && state && <NextButton session={boss} event={state.event.id} version={state.event.version} busy={busy || fresh} next={next} refresh={refresh} />}</div>
     {msg && <span className="tv-key" role="status">{msg}</span>}
     {offline && <span className="tv-off">Venter på forbindelse</span>}
     {/* tv.js måler, om der er tekst på skærmen. Navnet her gør, at en scene med få ord aldrig tages for en tom skærm. */}
@@ -40,7 +42,7 @@ const some = (n: number | undefined, one: string, more: string) => `${n ?? 0} ${
 
 function Scene({ s, offset }: { s: DisplayState; offset: number }) {
   const { event: ev, entry } = s; const percent = ev.ranking === 'percent'
-  if (ev.paused) return <div className="tv-center" key="pause"><Vinyl /><h1>Pause</h1><p className="lede">Fyld glassene. Vi fortsætter om lidt.</p></div>
+  if (ev.paused && !(ev.screen === 'entry' && entry?.phase === 'guessing' && entry.remaining_ms != null)) return <div className="tv-center" key="pause"><Vinyl /><h1>Pause</h1><p className="lede">Fyld glassene. Vi fortsætter om lidt.</p></div>
   if (ev.screen === 'entry' && entry && s.review) return <CompareScene key="compare" s={s} />
   if (ev.screen === 'entry' && entry) return <EntryScene key={entry.id} s={s} e={entry} offset={offset} />
   if (ev.screen === 'round_intro') return <div className="tv-center" key="intro"><Vinyl spin /><h1>{s.queue?.kind === 'round' ? s.queue.title : 'Hvem har valgt hvad?'}</h1>
@@ -103,7 +105,8 @@ function useTotal(slot: string, left: number | null) {
 
 function EntryScene({ s, e, offset }: { s: DisplayState; e: Entry; offset: number }) {
   const v = e.shown; const guessing = e.phase === 'guessing'
-  const left = useCountdown(guessing ? e.deadline : null, offset); const total = useTotal(`${e.id}:${e.part}`, left)
+  const paused = s.event.paused
+  const run = useCountdown(guessing ? e.deadline : null, offset); const left = paused && e.remaining_ms != null ? Math.ceil(e.remaining_ms / 1000) : run; const total = useTotal(`${e.id}:${e.part}`, left)
   const now = e.steps[e.step - 1] as keyof typeof v | undefined
   const earlier = e.steps.slice(0, Math.max(0, e.step - 1)).filter((k) => k !== 'anecdote' && k !== 'own_year' && k !== 'extra')
   const fit = useFit(JSON.stringify([v, e.phase, e.part, e.step, s.hits]))
@@ -122,7 +125,7 @@ function EntryScene({ s, e, offset }: { s: DisplayState; e: Entry; offset: numbe
       : <><h1><span aria-hidden="true">{e.category.icon} </span>{e.category.title}</h1>
         {v.anecdote && <blockquote>{v.anecdote}</blockquote>}
         {v.own_year && <p className="lede">{e.category.own_year_label} <strong>{v.own_year}</strong></p>}
-        <p className="tv-ask">{!guessing ? 'Der er lukket for svar' : left === 0 ? 'Tiden er gået' : e.part === 'person' ? 'Hvem har valgt sangen?' : 'Hvilket nummer er det?'}</p>
+        <p className="tv-ask">{paused ? 'Pause' : !guessing ? 'Der er lukket for svar' : left === 0 ? 'Tiden er gået' : e.part === 'person' ? 'Hvem har valgt sangen?' : 'Hvilket nummer er det?'}</p>
         {guessing && <p className="tv-count"><b>{e.guessed}</b> af {e.expected} har svaret</p>}</>}
     </div></div>
 }

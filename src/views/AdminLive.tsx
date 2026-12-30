@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { rpc } from '../lib/api'
 import { LABEL, appUrl, genitive, guide, primaryAction } from '../lib/logic'
 import { spotifyUrl } from '../lib/music'
+import { pauseQuiz } from '../lib/remote'
 import type { AdminState, Cat, Track } from '../lib/types'
-import { useCountdown, useWakeLock } from '../lib/useLive'
+import { useCountdown, useFresh, useTimeUp, useWakeLock } from '../lib/useLive'
 import { Board, Compare, Note } from '../ui/bits'
 import { Confirm, Dialog } from '../ui/Dialog'
 import type { Ctl } from './Admin'
@@ -15,6 +16,8 @@ export function AdminLive({ s, ctl, offset }: { s: AdminState; ctl: Ctl; offset:
   const { event: ev, entry } = s
   const [busy, setBusy] = useState(false); const [ask, setAsk] = useState<null | { title: string; text: string; yes: string; act: string }>(null)
   const left = useCountdown(entry?.deadline, offset)
+  const fresh = useFresh(entry); useTimeUp(ev, entry, offset, ctl.refresh)
+  const answering = ev.screen === 'entry' && !ev.paused && entry?.phase === 'guessing'
   // Serveren afviser et tryk, hvis skærmen var forældet. Derfor kan dobbeltklik aldrig springe et trin over.
   const flow = async (action: string, arg?: string) => {
     if (busy) return
@@ -76,7 +79,7 @@ export function AdminLive({ s, ctl, offset }: { s: AdminState; ctl: Ctl; offset:
     {ev.screen === 'entry' && entry?.phase === 'done' && s.review && <Review s={s} ctl={ctl} />}
 
     <section className="tools"><h3>Flere valg</h3><div className="row wrap">
-      {ev.paused ? null : <button className="btn ghost" disabled={busy} onClick={() => void flow('pause')}>Pause</button>}
+      {ev.paused || answering ? null : <button className="btn ghost" disabled={busy} onClick={() => void flow('pause')}>Pause</button>}
       {ev.screen === 'entry' && !ev.paused && <a className="btn ghost" href={appUrl('#/dj/' + ev.dj_token)} target="_blank" rel="noreferrer">Åbn DJ-siden (viser nummeret)</a>}
       {ev.screen === 'entry' && entry?.phase === 'locked' && <button className="btn ghost" disabled={busy} onClick={() => void flow('reopen')}>Åbn for svar igen</button>}
       {ev.screen === 'entry' && entry && ['guessing', 'locked'].includes(entry.phase) && <button className="btn ghost" disabled={busy || ev.paused} onClick={() => setAsk({ act: 'skip', title: 'Spring besvarelsen over?', yes: 'Spring over', text: 'Gættene på den slettes. Du kan vende tilbage til den senere.' })}>Spring over</button>}
@@ -101,7 +104,8 @@ export function AdminLive({ s, ctl, offset }: { s: AdminState; ctl: Ctl; offset:
 
     <div className="action">{ev.screen === 'entry' && !ev.paused && entry?.phase === 'done' && s.owner_review && !ev.compare && <button className="btn huge second" disabled={busy} onClick={() => void flow('compare')}>Vis {genitive(s.owner_review.owner)} forudsigelser<small>Kan springes over</small></button>}
       {demoCanGuess && <button className="btn huge second" disabled={busy} onClick={() => void ctl.run(() => rpc('admin_demo_guess', { p_session: ctl.session, p_event: ctl.id }))}>Lad demogæsterne svare<small>Findes kun i demoen</small></button>}
-      {main ? <button className="btn huge" disabled={busy} onClick={() => void flow(main.action, main.arg)}>{main.label}{main.hint && <small>{main.hint}</small>}</button>
+      {answering && <button className="btn huge second" onClick={() => void ctl.run(() => pauseQuiz(ctl.session, ctl.id))}>Pause<small>Stopper tiden og musikken</small></button>}
+      {main ? <button className="btn huge" disabled={busy || fresh} onClick={() => void flow(main.action, main.arg)}>{main.label}{main.hint && <small>{main.hint}</small>}</button>
       : <p className="muted center">{ev.screen === 'finale' ? 'Alt er kåret. Tak for i aften.' : 'Quizzen kan starte, når den første besvarelse er klar.'}</p>}</div>
     {ask && <Confirm title={ask.title} text={ask.text} yes={ask.yes} onYes={() => flow(ask.act)} onClose={() => setAsk(null)} />}
   </div>

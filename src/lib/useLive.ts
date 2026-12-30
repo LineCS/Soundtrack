@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, rpc, subscribe } from './api'
-import type { EventPublic } from './types'
+import type { Entry, EventPublic } from './types'
 
 interface Live<T> { state: T | null; error: ApiError | null; offline: boolean; refresh: () => Promise<void>; offset: number }
 
@@ -74,6 +74,34 @@ export function useCountdown(deadline: string | null | undefined, offset: number
   }, [deadline])
   if (!deadline) return null
   return Math.max(0, Math.ceil((new Date(deadline).getTime() - now - offset) / 1000))
+}
+
+/**
+ * Melder til serveren, når svartiden er gået. Serveren bruger sit eget ur og tager kun ét trin, uanset hvor mange der melder.
+ * wait giver TV og panel forspring, så telefonerne kun er reserve.
+ */
+export function useTimeUp(ev: EventPublic | undefined, entry: Entry | undefined, offset: number, refresh: () => Promise<void>, wait = 0) {
+  const event = ev?.id; const deadline = !ev?.paused && ev?.screen === 'entry' && entry?.phase === 'guessing' ? entry.deadline : null
+  useEffect(() => {
+    if (!event || !deadline) return
+    let timer = 0, stop = false
+    const call = async () => {
+      try { await rpc('time_up', { p_event: event }); await refresh() } catch { /* prøves igen */ }
+      if (!stop) timer = window.setTimeout(() => void call(), 1500)
+    }
+    timer = window.setTimeout(() => void call(), Math.max(0, new Date(deadline).getTime() - Date.now() - offset + 2050 + wait))
+    return () => { stop = true; clearTimeout(timer) }
+    // offset svinger lidt ved hver hentning og må ikke starte forfra
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [event, deadline, refresh, wait])
+}
+
+/** Sand et øjeblik, efter at et trin er skiftet. Så rammer et tryk, der var på vej, ikke det næste trin i stedet. */
+export function useFresh(entry: Entry | undefined): boolean {
+  const key = entry ? `${entry.id}:${entry.part}:${entry.phase}` : ''
+  const [seen, setSeen] = useState(key)
+  useEffect(() => { if (seen === key) return; const t = setTimeout(() => setSeen(key), 1000); return () => clearTimeout(t) }, [key, seen])
+  return seen !== key
 }
 
 /** Holder skærmen tændt på TV og kontrolpanel, hvor browseren understøtter det. */
