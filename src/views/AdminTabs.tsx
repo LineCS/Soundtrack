@@ -55,12 +55,21 @@ export function Results({ s, ctl }: { s: AdminState; ctl: Ctl }) {
 
 export function Settings({ s, ctl }: { s: AdminState; ctl: Ctl }) {
   const { event: ev } = s
-  const init = { name: ev.name, headline: ev.headline === ev.name ? '' : ev.headline, subtitle: ev.subtitle, welcome: ev.welcome, date: ev.date ?? '', expected_guests: String(ev.expected_guests), recommended_answers: String(ev.recommended_answers), min_answers: String(ev.min_answers), min_required: ev.min_required, ranking: ev.ranking as string, mode: ev.mode as string, music_seconds: ev.music_seconds ? String(ev.music_seconds) : '' }
-  const [f, setF] = useState(init); const [saved, setSaved] = useState(false); const [ask, setAsk] = useState<null | 'quiz' | 'all' | 'delete'>(null)
+  const qs = s.questions.filter((q) => !q.deleted); const limits = [...new Set(qs.map((q) => q.config.time_limit ?? null))]
+  const init = { answer_seconds: limits.length === 1 && limits[0] ? String(limits[0]) : '', name: ev.name, headline: ev.headline === ev.name ? '' : ev.headline, subtitle: ev.subtitle, welcome: ev.welcome, date: ev.date ?? '', expected_guests: String(ev.expected_guests), recommended_answers: String(ev.recommended_answers), min_answers: String(ev.min_answers), min_required: ev.min_required, ranking: ev.ranking as string, mode: ev.mode as string, music_seconds: ev.music_seconds ? String(ev.music_seconds) : '' }
+  const [f, setF] = useState(init); const [was, setWas] = useState(init.answer_seconds); const [saved, setSaved] = useState(false); const [ask, setAsk] = useState<null | 'quiz' | 'all' | 'delete'>(null)
   const set = (k: keyof typeof f, v: string | boolean) => { setF({ ...f, [k]: v }); setSaved(false) }
   const text = (k: 'name' | 'headline' | 'subtitle', l: string, opt = false) => <label className="field"><span>{l}{opt && <em>valgfrit</em>}</span><input value={f[k]} onChange={(e) => set(k, e.target.value)} maxLength={200} /></label>
-  const num = (k: 'expected_guests' | 'recommended_answers' | 'min_answers' | 'music_seconds', l: string, min: number, max: number) => <label className="field"><span>{l}</span><input type="number" min={min} max={max} value={f[k]} onChange={(e) => set(k, e.target.value)} /></label>
-  const save = async () => setSaved(await ctl.run(() => rpc('admin_update_event', { p_session: ctl.session, p_event: ctl.id, p_patch: { ...f, expected_guests: Number(f.expected_guests) || 12, recommended_answers: Number(f.recommended_answers) || 0, min_answers: Number(f.min_answers) || 0, music_seconds: f.music_seconds && Math.min(600, Math.max(5, Number(f.music_seconds))) } })))
+  const num = (k: 'expected_guests' | 'recommended_answers' | 'min_answers' | 'music_seconds' | 'answer_seconds', l: string, min: number, max: number) => <label className="field"><span>{l}</span><input type="number" min={min} max={max} value={f[k]} onChange={(e) => set(k, e.target.value)} /></label>
+  const save = async () => setSaved(await ctl.run(async () => {
+    const { answer_seconds, ...patch } = f
+    await rpc('admin_update_event', { p_session: ctl.session, p_event: ctl.id, p_patch: { ...patch, expected_guests: Number(f.expected_guests) || 12, recommended_answers: Number(f.recommended_answers) || 0, min_answers: Number(f.min_answers) || 0, music_seconds: f.music_seconds && Math.min(600, Math.max(5, Number(f.music_seconds))) } })
+    if (answer_seconds === was) return
+    // Svartiden ligger på hver kategori. Her sættes den ens på dem alle, og kun den.
+    const time_limit = answer_seconds ? Math.min(1800, Math.max(10, Number(answer_seconds))) : null
+    for (const q of qs) await rpc('admin_save_question', { p_session: ctl.session, p_event: ctl.id, p_id: q.id, p_data: { title: q.title, prompt: q.prompt, help: q.help, active: q.active, config: { ...q.config, time_limit } } })
+    setWas(answer_seconds)
+  }))
   const tv = appUrl('#/tv/' + ev.display_token), dj = appUrl('#/dj/' + ev.dj_token)
   const typed = ev.is_demo && ask !== 'delete' ? undefined : ev.name
   const mac = `curl -s ${new URL('mac.js', location.href.split('#')[0]).href} | caffeinate -i osascript -l JavaScript - ${ev.dj_token}`
@@ -70,7 +79,7 @@ export function Settings({ s, ctl }: { s: AdminState; ctl: Ctl }) {
       <div><h3>DJ-siden, kun som reserve</h3><p className="muted">Bruges, hvis Mac’en ikke kan spille. Den viser sangens navn, så den, der åbner den, kan ikke gætte med på den sang.</p><div className="row wrap"><a className="btn ghost" href={dj} target="_blank" rel="noreferrer">Åbn DJ-siden</a><Copy text={dj} label="Kopiér link" /></div><details><summary>Vis QR-kode til DJ’en</summary><Qr url={dj} size={180} /></details></div></div></section>
     <section className="panel" id="musik"><h2>Musik fra din Mac</h2><p>Mac’en spiller selv hver sang i Spotify, så ingen skal være DJ. {ev.dj_online && <strong className="ok-text">Forbundet</strong>}{!ev.dj_online && <strong>Ikke forbundet endnu</strong>}</p>
       <ol className="howto"><li>Hent <a href="https://www.spotify.com/download/mac/" target="_blank" rel="noreferrer">Spotify-programmet</a> til Mac’en, og log ind. Spotify i browseren er ikke nok. Slå beskeder om nye sange fra i Spotifys indstillinger, så titlen ikke popper op på TV’et.</li>
-        <li>Dobbeltklik på filen “Start musik” i mappen Soundtrack på Mac’en, og vælg arrangementet.<details><summary>Har du ikke filen?</summary><p>Åbn programmet Terminal, sæt kommandoen ind med Cmd og V, og tryk Enter.</p><Copy text={mac} label="Kopiér kommandoen" /></details></li>
+        <li>Dobbeltklik på arrangementets “Start musik”-fil på Mac’en.<details><summary>Har du ikke filen?</summary><p>Åbn programmet Terminal, sæt kommandoen ind med Cmd og V, og tryk Enter.</p><Copy text={mac} label="Kopiér kommandoen" /></details></li>
         <li>Spørger Mac’en, om Terminal må styre Spotify, så tryk OK. Der skal stå “Klar”. Lad vinduet være åbent hele aftenen, og læg det om bag TV-visningen.</li></ol></section>
     <form className="panel stack" onSubmit={(e) => { e.preventDefault(); void save() }}><h2>Arrangementet</h2>
       {text('name', 'Navn')}{text('headline', 'Overskrift til gæsterne', true)}{text('subtitle', 'Undertitel', true)}
@@ -81,6 +90,7 @@ export function Settings({ s, ctl }: { s: AdminState; ctl: Ctl }) {
       <label className="switch"><input type="checkbox" checked={f.min_required} onChange={(e) => set('min_required', e.target.checked)} /><span>Minimum er obligatorisk</span></label>
       <label className="field"><span>Hvordan findes vinderen?</span><select value={f.ranking} onChange={(e) => set('ranking', e.target.value)}><option value="percent">Normaliseret score (mest retfærdigt)</option><option value="points">Flest point</option></select></label>
       <label className="field"><span>Spilform</span><select value={f.mode} onChange={(e) => set('mode', e.target.value)}><option value="pool">Blandet pulje på tværs af kategorier</option><option value="rounds">Én runde pr. kategori</option></select></label>
+      {num('answer_seconds', `Tid til at svare i sekunder, først for personen og igen for musikken (tom = ingen)${limits.length > 1 ? '. Lige nu er den forskellig fra kategori til kategori' : ''}`, 10, 1800)}
       {num('music_seconds', 'Musiklængde i sekunder, vises som nedtælling hos DJ’en (tom = ingen)', 5, 600)}
       <div className="row"><button className="btn" disabled={!f.name.trim()}>Gem</button>{saved && <span className="ok-text" role="status">Gemt</span>}</div></form>
     <section className="panel"><h2>Nulstil eller slet</h2><div className="row wrap"><button className="btn ghost" onClick={() => setAsk('quiz')}>Nulstil quizzen, behold svar</button><button className="btn ghost" onClick={() => setAsk('all')}>{ev.is_demo ? 'Nulstil hele demoen' : 'Slet alle gæster og svar'}</button><button className="btn danger" onClick={() => setAsk('delete')}>Slet arrangementet</button></div></section>

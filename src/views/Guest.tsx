@@ -186,6 +186,8 @@ const Center = ({ title, text, spin, edit }: { title: string; text: string; spin
   <div className="center-page"><Vinyl spin={spin} /><h1>{title}</h1><p className="muted">{text}</p>{edit}</div>
 
 const OWNER_Q: Record<string, string> = { title: 'Hvor mange rammer titlen?', artist: 'Hvor mange rammer kunstneren?', year: 'Hvor mange rammer det præcise år?', album: 'Hvor mange rammer albummet?', extra: 'Hvor mange svarer rigtigt på ekstraspørgsmålet?' }
+const Clock = ({ left }: { left: number }) => <p className={`clock ${left <= 10 ? 'low' : ''}`}><b>{left}</b> {left === 1 ? 'sekund' : 'sekunder'} tilbage</p>
+
 /**
  * Én svarfase. Den, der har valgt sangen, får samme skærm, takt og kvittering som alle andre,
  * men forudsiger de andres svar i stedet for selv at gætte.
@@ -221,7 +223,7 @@ function Guessing({ state, entry, token, offset, edit }: { state: GuestState; en
   const cats = entry.cats.filter((c) => (c === 'person') === (entry.part === 'person'))
 
   const head = <header className="guess-head"><p className="over"><span aria-hidden="true">{entry.category.icon} </span>{entry.category.title}</p>
-    {left != null && entry.phase === 'guessing' && <span className={`clock ${left <= 10 ? 'low' : ''}`}>{left}</span>}
+    {left != null && entry.phase === 'guessing' && !(open && editing) && <Clock left={left} />}
     {(entry.shown.anecdote) && <blockquote>{entry.shown.anecdote}</blockquote>}
     {entry.shown.own_year && <p className="muted">{entry.category.own_year_label} <strong>{entry.shown.own_year}</strong></p>}</header>
 
@@ -234,16 +236,16 @@ function Guessing({ state, entry, token, offset, edit }: { state: GuestState; en
         {mine ? <select value={g[c as 'title'] ?? ''} onChange={(e) => set(c, e.target.value)}><option value="">Vælg antal</option>{Array.from({ length: people.length + 1 }, (_, i) => <option key={i} value={i}>{i === 0 ? 'Ingen' : i === people.length ? `Alle ${i}` : i}</option>)}</select>
           : <input value={g[c as 'title'] ?? ''} onChange={(e) => set(c, c === 'year' ? e.target.value.replace(/\D/g, '').slice(0, 4) : e.target.value)} inputMode={c === 'year' ? 'numeric' : 'text'} maxLength={120} autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="next" />}</label>)}
       {err && <Note tone="bad">{err}</Note>}
-      <div className="sticky"><button className="btn" disabled={busy}>{busy ? 'Sender' : sent ? 'Gem ændringen' : 'Send mit svar'}</button></div>
+      <div className="sticky">{left != null && <Clock left={left} />}<button className="btn" disabled={busy}>{busy ? 'Sender' : sent ? 'Gem ændringen' : 'Send mit svar'}</button></div>
     </form>{!state.me.submitted && edit}</>
   if (open) return <>{head}<section className="receipt"><p className="tick">Dit svar er modtaget</p>
     <dl>{cats.map((c) => <div key={c}><dt>{name(c)}</dt><dd>{show(c, g) || 'Intet svar'}</dd></div>)}</dl>
     <button className="btn ghost" onClick={() => setEditing(true)}>Ret mit svar</button></section>{!state.me.submitted && edit}</>
 
-  const pts = state.result?.points ?? {}; const saved = state.guess?.vals ?? {}; const review = state.result?.review
+  const pts = state.result?.points ?? {}; const saved = entry.phase === 'guessing' ? g : state.guess?.vals ?? {}; const review = state.result?.review
   const done = entry.phase === 'done'
   return <>{head}<section className="receipt">
-    <p className="tick">{done ? (mine ? 'Det var din bekendelse' : 'Så er alt afsløret') : 'Der er lukket for svar'}</p>
+    <p className="tick">{done ? (mine ? 'Det var din bekendelse' : 'Så er alt afsløret') : entry.phase === 'guessing' ? 'Tiden er gået' : 'Der er lukket for svar'}</p>
     <dl>{entry.cats.map((c) => {
       const p = pts[c]; const shown = entry.shown[c as 'artist']; const m = review?.music.find((x) => x.category === c)
       return <div key={c} className={shown == null ? '' : p ? 'hit' : 'miss'}><dt>{name(c)}</dt>

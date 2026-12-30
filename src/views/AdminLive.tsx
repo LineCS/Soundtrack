@@ -32,7 +32,10 @@ export function AdminLive({ s, ctl, offset }: { s: AdminState; ctl: Ctl; offset:
 
   const demoCanGuess = ev.is_demo && !ev.paused && ev.screen === 'entry' && entry?.phase === 'guessing' && (entry.guessed ?? 0) < (entry.expected ?? 0)
   const before = !s.pool.played && ['lobby', 'round_intro'].includes(ev.screen)
-  const tvLink = <a className={`btn small ${ev.display_online ? 'ghost' : ''}`} href={appUrl('#/tv/' + ev.display_token)} target="_blank" rel="noreferrer">Åbn TV-visning</a>
+  // På Mac'en starter knappen den samme fil som et dobbeltklik på "Start musik" (scripts/lav-tv-knap.sh). Andre steder åbnes TV-visningen bare.
+  const mac = /Mac/.test(navigator.platform) && navigator.maxTouchPoints < 2
+  const tvLink = mac ? <span className="row wrap"><a className={`btn small ${ev.display_online ? 'ghost' : ''}`} href={`soundtrack://vis/${ctl.id}`}>Vis på TV</a><a className="text small" href={appUrl('#/tv/' + ev.display_token)} target="_blank" rel="noreferrer">Åbn i en fane</a></span>
+    : <a className={`btn small ${ev.display_online ? 'ghost' : ''}`} href={appUrl('#/tv/' + ev.display_token)} target="_blank" rel="noreferrer">Åbn TV-visning</a>
 
   return <div className="live">
     <section className="chips" aria-label="Status">
@@ -62,7 +65,7 @@ export function AdminLive({ s, ctl, offset }: { s: AdminState; ctl: Ctl; offset:
     </section>
 
     {before && <section className="tools"><h3>Før I starter</h3><ul className="ready">
-      <li className={ev.display_online ? 'ok' : ''}><div><b>TV’et</b><small>{ev.display_online ? 'Forbundet' : 'Åbn siden på computeren ved TV’et, og vælg fuld skærm.'}</small></div>{tvLink}</li>
+      <li className={ev.display_online ? 'ok' : ''}><div><b>TV’et</b><small>{ev.display_online ? 'Forbundet' : mac ? 'Tryk på “Vis på TV”. Sker der ikke noget, så dobbeltklik på startfilen på Mac’en.' : 'Åbn siden på computeren ved TV’et, og vælg fuld skærm.'}</small></div>{tvLink}</li>
       <li className={subs ? 'ok' : ''}><div><b>Gæsterne</b><small>{subs ? `${subs} har sendt deres svar` : 'Send dem linket, så de kan vælge sange på deres telefon.'}</small></div><a className="btn ghost small" href={`#/admin/${ctl.id}/gaester`}>Vis link og QR-kode</a></li>
       <li><div><b>Dig selv</b><small>Åbn gæstesiden i denne browser på din telefon. Så gætter du med og har den gule knap øverst på samme skærm.</small></div><a className="btn ghost small" href={`#/e/${ev.code}`}>Gæt selv med</a></li>
       <li className={ev.dj_online ? 'ok' : ''}><div><b>Musikken</b><small>{ev.dj_online ? 'Forbundet. Sangene starter af sig selv.' : 'Forbind Spotify på din Mac, så spiller sangene af sig selv.'}</small></div><a className="btn ghost small" href={`#/admin/${ctl.id}/indstillinger`}>Vis hvordan</a></li></ul>

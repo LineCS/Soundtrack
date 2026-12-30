@@ -5,11 +5,11 @@ import type { Finale, OwnerReview, Standing } from '../lib/types'
 /** Pladen er appens gennemgående motiv. Den drejer kun, når musikken spiller. */
 export function Vinyl({ spin, label, cover, className = '' }: { spin?: boolean; label?: ReactNode; cover?: string; className?: string }) {
   return (
-    <div className={`vinyl ${spin ? 'spin' : ''} ${className}`} aria-hidden="true">
+    <div className={`vinyl ${spin ? 'spin' : ''} ${cover ? 'has-cover' : ''} ${className}`} aria-hidden="true">
       <div className="disc">
         <svg viewBox="0 0 200 200"><g fill="none" stroke="currentColor">{[94, 89, 85, 80, 74, 70, 65, 59, 54, 49, 44].map((r, i) => <circle key={r} cx="100" cy="100" r={r} strokeOpacity={i % 3 ? 0.13 : 0.3} strokeWidth={0.7} />)}</g></svg>
         <div className="shine" />
-        <div className="label" style={cover ? { backgroundImage: `url(${cover})` } : undefined}>{!cover && label}</div>
+        <div className="label" style={cover ? { backgroundImage: `url("${cover}"), radial-gradient(circle, var(--gold), var(--gold-2))` } : undefined}>{!cover && label}</div>
       </div>
     </div>
   )

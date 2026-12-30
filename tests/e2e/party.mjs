@@ -38,6 +38,7 @@ await admin.getByRole('link', { name: 'Gæster' }).click()
 const code = (await admin.locator('.code').textContent()).trim()
 await admin.getByRole('link', { name: 'Opsætning' }).click()
 const tvUrl = await admin.getByRole('link', { name: 'Åbn TV-visning' }).getAttribute('href'); const djUrl = await admin.getByRole('link', { name: 'Åbn DJ-siden' }).getAttribute('href')
+await admin.getByLabel(/^Tid til at svare/).fill('300'); await btn(admin, 'Gem', true).click(); await admin.getByText('Gemt', { exact: true }).waitFor()
 await shot(admin, 'admin-opsaetning', { fullPage: true })
 const tv = await ctx({ viewport: { width: 1920, height: 1080 } }, 'tv'); await tv.goto(tvUrl); await tv.getByRole('heading', { name: 'Musikalske bekendelser' }).waitFor()
 await tv.waitForTimeout(900); await shot(tv, 'tv-lobby')
@@ -128,7 +129,7 @@ async function play(i) {
 }
 async function afterPerson() {
   await admin.locator('.count b').filter({ hasText: '10' }).waitFor(); await tv.locator('.tv-count b').filter({ hasText: '10' }).waitFor()
-  ok(owners[0] >= 0, 'Præcis én telefon har ejerrollen, og panel og TV tæller 10 af 12 uden forskel'); await shot(tv, 'tv-person-fase'); await shot(admin, 'admin-person')
+  ok(await tv.locator('.tv-time').innerText() > '0' && await guests[owners[0]].locator('.clock').count() === 1, 'TV og telefoner tæller ned'); ok(owners[0] >= 0, 'Præcis én telefon har ejerrollen, og panel og TV tæller 10 af 12 uden forskel'); await shot(tv, 'tv-person-fase'); await shot(admin, 'admin-person')
   const name = NAMES[owners[0]]
   const text = await admin.locator('.stage').innerText()
   ok(!/ejer|forudsig/i.test(text + await tv.locator('body').innerText()), 'Hverken panel eller TV røber ejeren')
@@ -150,7 +151,7 @@ ok(await admin.locator('.reveal-list .on').count() <= 1, 'Dobbeltklik på “Luk
 while (await main().filter({ hasText: /Afslør|Vis/ }).count()) { const n = await admin.locator('.reveal-list .on').count(); await main().click(); await admin.waitForFunction((n) => document.querySelectorAll('.reveal-list .on').length > n, n); await tv.waitForTimeout(150); if (n === 0) await shot(tv, 'tv-trin1') }
 await tv.locator('.tv-person').waitFor(); await tv.waitForTimeout(3000); await shot(tv, 'tv-afsloeret'); await shot(guests[owners[0] === 0 ? 1 : 0], 'gaest-resultat'); await shot(guests[owners[0]], 'ejer-resultat')
 ok((await tv.locator('.tv-facts').innerText()).includes(djTitle), 'TV viser titlen efter afsløring')
-await shot(admin, 'admin-afsloeret'); await btn(admin, /^Vis .* forudsigelser/).click(); await tv.locator('.tv .compare').waitFor(); await tv.waitForTimeout(800); await shot(tv, 'tv-sammenligning'); ok((await tv.locator('.tv-board').innerText()).includes(NAMES[owners[0]]) && await tv.evaluate(() => document.querySelector('.tv-board > div').getBoundingClientRect().bottom <= innerHeight), 'Ejerens forudsigelser sammenlignes på TV og kan være der')
+await shot(admin, 'admin-afsloeret'); await btn(admin, /^Vis .* forudsigelser/).click(); await tv.locator('.tv-compare').waitFor(); await tv.waitForTimeout(800); await shot(tv, 'tv-sammenligning'); ok((await tv.locator('.tv-compare').innerText()).includes(NAMES[owners[0]]) && await tv.evaluate(() => document.querySelector('.tv-compare > div').getBoundingClientRect().bottom <= innerHeight), 'Ejerens forudsigelser sammenlignes på TV og kan være der')
 await admin.getByText('Ret point eller godkend').click(); await admin.locator('.review').waitFor(); await shot(admin, 'admin-ret', { fullPage: true })
 const hans = admin.getByRole('row', { name: /^Hans/ }); ok(!(await hans.innerText()).startsWith('Hans\t–') || (await hans.innerText()).includes('egen'), 'Et gæt uden tryk på “Send” tæller som kladde')
 
@@ -163,7 +164,7 @@ await finish()
 const late = await ctx(phone, 'Sen'); await late.goto(`${BASE}#/e/${code}`); await late.getByLabel('Dit navn').fill('Mads'); await btn(late, 'Kom i gang').click(); await btn(late, 'Besvar kategorier').click()
 await late.locator('.cat').first().click(); await btn(late, 'Jeg kan ikke finde den. Skriv selv').click(); await late.getByLabel('Kunstner').fill('Kim Larsen'); await late.getByLabel('Sangtitel').fill('Midt om natten'); await btn(late, 'Færdig').click(); await btn(late, /^Send 1 svar/).click()
 await admin.getByText(`af ${total + 1} spillet`).waitFor(); ok(true, 'En gæst, der kommer for sent, kan være med, og svaret ryger i puljen')
-await btn(admin, 'Vis stillingen på TV').click(); await tv.getByText('Stillingen').waitFor(); await tv.waitForTimeout(800); ok(await tv.evaluate(() => document.querySelector('.tv-board .board tr:last-child').getBoundingClientRect().bottom <= innerHeight), 'hele stillingen kan være på TV-skærmen'); await shot(tv, 'tv-stilling'); await go('Tilbage til quizzen')
+await btn(admin, 'Vis stillingen på TV').click(); await tv.getByText('Stillingen').waitFor(); await tv.waitForTimeout(800); ok(await tv.evaluate(() => document.querySelector('.tv-rank li:last-child').getBoundingClientRect().bottom <= innerHeight), 'hele stillingen kan være på TV-skærmen'); await shot(tv, 'tv-stilling'); await go('Tilbage til quizzen')
 await btn(admin, /^Afslut session/).click(); await btn(admin, 'Kår sessionens vinder').click(); await tv.getByText('Session 1', { exact: true }).waitFor(); await tv.waitForTimeout(800); await shot(tv, 'tv-session'); await shot(guests[0], 'gaest-session'); await go('Start næste session'); ok(true, 'Sessionen kåres, og næste besvarelse springer sammenligningen over'); await btn(admin, 'Afslut og kår').click(); await btn(admin, 'Gå til kåringen').last().click()
 await tv.getByText('Tid til kåring').waitFor()
 for (const [l, n] of [['menneskekender', 'person'], ['musikekspert', 'musik'], ['samlede vinder', 'vinder'], ['hele stillingen', 'slut']]) { await go(l); await tv.waitForTimeout(3600); await shot(tv, 'tv-' + n) }
@@ -175,11 +176,17 @@ ok(true, 'Quizzen kan afsluttes midt i en besvarelse, og vinderne kåres')
   ok(await guests[0].locator('.remote').count() === 0, 'Andre gæster ser den ikke')
   const l0 = await rb.innerText(); await rb.dblclick(); await p.waitForFunction((l) => document.querySelector('.remote .btn')?.innerText !== l, l0); await p.waitForTimeout(400); await shot(p, 'boss-telefon')
   const l1 = await rb.innerText(); await p.waitForTimeout(3000); ok(await rb.innerText() === l1 && await main().innerText() === l1, 'Dobbelttryk på gæsteskærmen giver kun ét trin'); console.log('  ', [l0, l1].map((x) => x.split('\n')[0]).join(' -> '))
-  const t2 = await admin.context().newPage(); await t2.setViewportSize({ width: 1920, height: 1080 }); await t2.goto(tvUrl); await t2.locator('.tv-key').waitFor(); await t2.waitForTimeout(500); await shot(t2, 'tv-tast')
+  const t2 = await admin.context().newPage(); await t2.setViewportSize({ width: 1920, height: 1080 }); await t2.goto(tvUrl); await t2.locator('.tv-ctl .next').waitFor(); await t2.waitForTimeout(500); await shot(t2, 'tv-tast')
   await t2.keyboard.press(' '); await t2.keyboard.press('ArrowRight'); await rb.filter({ hasNotText: l1.split('\n')[0] }).waitFor(); const l2 = await rb.innerText(); await admin.waitForTimeout(3000); ok(await main().innerText() === l2, 'Mellemrum på TV-visningen tager ét trin, også ved hurtige tryk')
   await t2.locator('.tv-ctl .next').dblclick(); await rb.filter({ hasNotText: l2.split('\n')[0] }).waitFor(); const l3 = await rb.innerText(); await admin.waitForTimeout(3000); ok(await main().innerText() === l3 && (await t2.locator('.tv-ctl .next').innerText()).startsWith(l3.split('\n')[0]), 'Den gule knap på TV-visningen tager ét trin, også ved dobbelttryk'); ok(await tv.locator('.tv-ctl .next').count() === 0, 'Knappen findes ikke på en TV-visning uden login')
   await tv.keyboard.press(' '); await tv.getByText('Log ind i kontrolpanelet').waitFor(); await admin.waitForTimeout(3000); ok(await main().innerText() === l3, 'En TV-visning uden login kan ikke styre')
-  await p.close(); await t2.close(); await btn(admin, 'Afslut og kår').click(); await btn(admin, 'Gå til kåringen').last().click(); for (const l of ['menneskekender', 'musikekspert', 'samlede vinder', 'hele stillingen']) await go(l) }
+  await p.close(); await t2.close()
+  // Når tiden er gået, lukkes der for svar, men quizzen går aldrig videre af sig selv
+  await admin.getByRole('link', { name: 'Opsætning' }).click(); await admin.getByLabel(/^Tid til at svare/).fill('10'); await btn(admin, 'Gem', true).click(); await admin.getByText('Gemt', { exact: true }).waitFor(); await admin.getByRole('link', { name: 'Quiz', exact: true }).click()
+  for (let i = 0; i < 9 && !/Næste besvarelse/.test(await main().innerText()); i++) { const l = await main().innerText(); await main().click(); await main().filter({ hasNotText: l.split('\n')[0] }).waitFor() }
+  await go('Næste besvarelse'); await tv.getByText('Tiden er gået').waitFor(); await guests[0].getByText('Tiden er gået').waitFor(); await tv.waitForTimeout(1200); await shot(tv, 'tv-tid'); await shot(guests[0], 'gaest-tid'); await tv.waitForTimeout(3000)
+  ok(/Videre til musikken|Luk for gæt/.test(await main().innerText()) && await tv.getByText('Tiden er gået').count() === 1, 'Efter tiden er der lukket for svar på telefon og TV, og quizzen venter på quizmasteren')
+  await btn(admin, 'Afslut og kår').click(); await btn(admin, 'Gå til kåringen').last().click(); for (const l of ['menneskekender', 'musikekspert', 'samlede vinder', 'hele stillingen']) await go(l) }
 await shot(guests[0], 'gaest-slut')
 await admin.getByRole('link', { name: 'Resultater' }).click(); await admin.locator('.board').first().waitFor(); await shot(admin, 'admin-resultater', { fullPage: true })
 await admin.getByRole('link', { name: 'Kategorier' }).click(); await btn(admin, 'Ret', true).first().click(); await shot(admin, 'admin-kategorier'); await btn(admin, 'Gem kategorien').click(); await admin.locator('.editor').waitFor({ state: 'detached' })

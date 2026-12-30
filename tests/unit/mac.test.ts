@@ -31,3 +31,22 @@ it('prøver igen, når Spotify ikke starter, og giver så besked', () => {
   const d = [5, 10, 15, 20, 25].map((t) => step(S('a'), P(null, false), m, t * 1000))
   expect(d.slice(0, 3).every((x) => x[0].do === 'play')).toBe(true); expect(d[3][0].text).toContain('Åbn Spotify'); expect(d[4]).toEqual([])
 })
+
+it('skjuler Spotify og henter TV-visningen tilbage, også når Spotify hopper frem', () => {
+  const hidden = new Function(src + '; return playHidden')() as (u: string, d: object) => string
+  const go = (o: object = {}) => {
+    const log: string[] = []; let front = 'com.google.Chrome', n = 0
+    const d = { spotify: 'com.spotify.client', last: null as string | null, say: (t: string) => log.push(t), front: () => front, wait: () => { if (++n === 6) front = 'com.spotify.client' },
+      curtain: (on: boolean) => log.push(on ? 'for' : 'fra'), play: () => log.push('play'), hide: () => { if (n > 8 && front === 'com.spotify.client') front = 'com.apple.finder' }, show: (id: string) => { front = id; log.push('show ' + id) }, ...o }
+    return { log, d, run: () => hidden('u', d) }
+  }
+  const a = go(); expect(a.run()).toBe('com.google.Chrome'); expect(a.log).toEqual(['for', 'play', 'show com.google.Chrome', 'fra'])
+  const b = go({ play: () => { throw new Error('x') } }); expect(b.run).toThrow(); expect(b.log).toEqual(['for', 'fra']) // forhænget må aldrig blive hængende
+  const c = go({ curtain: () => { throw new Error('nej') } }); expect(c.run()).toBe('com.google.Chrome') // uden forhæng skjules der stadig
+})
+
+it('vælger TV’et og ikke Mac’ens egen skærm', () => {
+  const pick = new Function(readFileSync('public/tv.js', 'utf8') + '; return pickTv')() as (s: { builtin: boolean }[]) => number
+  const mac = { builtin: true }, tv = { builtin: false }
+  expect([pick([mac]), pick([tv]), pick([]), pick([mac, tv]), pick([tv, mac]), pick([mac, mac])]).toEqual([-1, -1, -1, 1, 0, 1])
+})
