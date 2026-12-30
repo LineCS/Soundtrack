@@ -53,9 +53,9 @@ function Scene({ s, offset }: { s: DisplayState; offset: number }) {
     return <div className="tv-center" key={'f' + ev.finale_step}>{ev.finale_step ? <><Vinyl spin className="gold" /><Award step={ev.finale_step} finale={s.finale} percent={percent} /></> : <><Vinyl spin /><h1>Tid til kåring</h1></>}</div>
   }
   const url = appUrl(`#/e/${ev.code}`)
-  return <div className="tv-lobby" key="lobby"><div><p className="over">{ev.subtitle}</p><h1>{ev.headline}</h1>
-    {ev.status === 'open' ? <><p className="lede">Scan koden, og vælg dine musikalske bekendelser.</p><p className="names">{s.guests.names.length ? <>{list(s.guests.names)} er med</> : 'Hvem er først?'}</p></> : <p className="lede">{s.pool.remaining ? `${s.pool.remaining} bekendelser venter stadig.` : 'Tak, fordi I delte.'}</p>}</div>
-    <div className="tv-qr"><QRCodeSVG value={url} size={420} bgColor="#f6ecd9" fgColor="#0b1230" marginSize={2} /><p>Kode <strong>{ev.code}</strong></p></div></div>
+  return <div className="tv-lobby" key="lobby"><div><p className="over">{ev.subtitle}</p><h1>{ev.headline}</h1><p className="tv-scan">{ev.status === 'finished' ? 'Tak for i aften' : 'Scan koden'}</p></div>
+    {/* Kun pladen drejer. Koden ligger stille og ret op og ned oven på etiketten, så den altid kan scannes. */}
+    <div className="tv-disc"><Vinyl spin />{ev.status !== 'finished' && <div className="tv-qr"><QRCodeSVG value={url} level="L" size={420} bgColor="#f6ecd9" fgColor="#0b1230" marginSize={0} /></div>}</div></div>
 }
 
 /** Skruer ned for skriften, til teksten kan være på skærmen. Lange anekdoter og lange ord må aldrig blive klippet. */

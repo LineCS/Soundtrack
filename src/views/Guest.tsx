@@ -43,13 +43,12 @@ function Join({ code, onJoined }: { code: string; onJoined: (t: string) => void 
   return (
     <main className="phone">
       <header className="hero"><Vinyl spin className="hero-disc" /><h1>{info.headline}</h1><p className="sub">{info.subtitle}</p></header>
-      {info.welcome && <Prose text={info.welcome} />}
       {info.status === 'finished' ? <Note>Quizzen er slut. Tak for i aften.</Note> : (
         <form className="stack" onSubmit={(e) => { e.preventDefault(); void join() }}>
+          <Prose text={info.welcome || 'Skriv dit navn, og tryk Kom i gang.'} />
           <label className="field"><span>Dit navn</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="given-name" enterKeyHint="go" placeholder="Som de andre kender dig" /></label>
           {err && <Note tone="bad">{err}</Note>}
           <button className="btn" disabled={!name.trim() || busy}>{busy ? 'Et øjeblik' : 'Kom i gang'}</button>
-          <p className="fine">Dit navn og dine svar bruges kun til quizzen og kan slettes bagefter.</p>
         </form>)}
     </main>
   )
