@@ -17,7 +17,8 @@
 
 - [ ] En iPhone (Safari) og en Android på festens wi-fi
 - [ ] Det rigtige TV i fuld skærm, læst fra sofaen
-- [ ] DJ-siden åbner Spotify på den telefon, der er forbundet til højttaleren
+- [ ] Musik fra Mac’en: en demosang starter af sig selv, stopper ved pause og skifter ved næste besvarelse
+- [ ] Gæst på iPhone og Android finder en sang med “Find sangen”
 - [ ] Sangopslag fra en almindelig telefon
 - [ ] En runde af demoen som både gæst og quizmaster
 

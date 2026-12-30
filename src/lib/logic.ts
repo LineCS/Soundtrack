@@ -36,6 +36,27 @@ export function primaryAction(s: AdminState): Primary | null {
   return pool.remaining ? { action: 'start_pool', label: pool.played ? 'Fortsæt quizzen' : 'Start quizzen', hint: `${pool.remaining} besvarelser klar` } : { action: 'finale', label: 'Gå til kåringen' }
 }
 
+/** Én sætning om, hvad quizmasteren skal gøre lige nu. Må aldrig afsløre facit eller ejeren. */
+export function guide(s: AdminState): string {
+  const { event: ev, entry, pool } = s; const next = primaryAction(s)?.label
+  const tap = next ? `Tryk på “${next}”` : ''
+  if (ev.paused) return `${tap}, når I er klar igen.`
+  if (ev.screen === 'entry' && entry) {
+    const all = (entry.guessed ?? 0) >= (entry.expected ?? 1)
+    if (entry.phase === 'guessing' && entry.part === 'person') return all ? `Alle har svaret. ${tap}.` : `Læs teksten højt. Gæsterne gætter på deres telefon, hvem der har valgt den. ${tap}, når de fleste har svaret.`
+    if (entry.phase === 'guessing') return all ? `Alle har svaret. ${tap}.` : `Nu gætter gæsterne nummeret på deres telefon. ${tap}, når de fleste har svaret.`
+    if (entry.phase === 'locked') return `Ingen kan ændre deres svar nu. ${tap}, så kommer facit på TV’et ét trin ad gangen.`
+    if (entry.phase === 'revealing') return `Lad folk reagere. ${tap}, når I er klar til mere.`
+    return `Sangen er færdig, og pointene er talt op. ${tap}, når I vil videre.`
+  }
+  if (ev.screen === 'round_intro') return `TV’et viser startbilledet. ${tap}, når alle er klar.`
+  if (ev.screen === 'scoreboard') return `TV’et viser stillingen. ${tap}, når I vil spille videre.`
+  if (ev.screen === 'session') return `TV’et viser sessionens vinder. ${tap}, når I vil videre.`
+  if (ev.screen === 'finale') return next ? `${tap}, når I er klar til næste vinder.` : 'Quizzen er slut.'
+  if (!pool.total) return 'Send linket til gæsterne, så de kan vælge deres sange. Quizzen kan starte, når det første svar er sendt.'
+  return pool.remaining ? `${tap}, når alle er samlet. Nye svar kan stadig komme til undervejs.` : `Alt er spillet. ${tap}, når I vil finde vinderne.`
+}
+
 export const pct = (n: number, max: number) => (max ? Math.round((1000 * n) / max) / 10 : 0)
 export const fmtPct = (n: number, max: number) => pct(n, max).toLocaleString('da-DK', { maximumFractionDigits: 1 }) + ' %'
 export const fmtScore = (s: number) => (s * 100).toLocaleString('da-DK', { maximumFractionDigits: 1 }) + ' %'

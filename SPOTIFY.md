@@ -4,8 +4,9 @@
 
 I stedet:
 
-- **DJ-siden** viser nummeret og åbner det i Spotify-appen, enten via gæstens eget link eller en søgning. Personen trykker selv på play. DJ’en ser aldrig, hvem der har valgt nummeret, men kender facit på musikken og bør ikke gætte på den.
-- **Sangopslag** sker i den åbne database [MusicBrainz](https://musicbrainz.org), og covers kommer fra Cover Art Archive. Svarer de ikke, er gæstens egne ord nok.
+- **Musik fra Mac’en:** `public/mac.js` kører i Terminal på quizmasterens egen Mac og bruger Spotify-programmets indbyggede AppleScript-styring. Den spørger `dj_state` hvert sekund, spiller den aktuelle sang og skriver aldrig titlen. Den bruger ikke Spotifys udviklerplatform, men er en gråzone i forhold til reglen ovenfor. Quizmasteren valgte den 30. december 2026.
+- **DJ-siden** er reserve. Den viser nummeret og åbner det i Spotify. DJ’en ser aldrig, hvem der har valgt nummeret, men kender facit på musikken.
+- **Sangopslag** sker i serverfunktionen `supabase/functions/musik` via [ListenBrainz](https://listenbrainz.org) og [MusicBrainz](https://musicbrainz.org), som er åbne data. Den finder sang, album, oprindeligt årstal, cover og Spotify-link og gemmer svaret i `quiz.music_cache`. Svarer den ikke, spørger telefonen MusicBrainz direkte, og ellers skriver gæsten selv.
 - **Fallback:** quizzen kan spilles uden Spotify, sangopslag og covers. Musik kan komme fra hvad som helst.
 
 Apples korte lydklip bruges ikke, fordi [vilkårene](https://performance-partners.apple.com/search-api) kun tillader dem som salgsfremme.

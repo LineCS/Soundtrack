@@ -118,7 +118,7 @@ function Session({ token, code, onLost }: { token: string; code: string; onLost:
     const live = ev.screen === 'entry' && state.entry?.phase === 'guessing'
     return <>{bar}
       {live && <button className="callout" onClick={() => { setOpen(null); setMine(false) }}>Der gættes lige nu. Tryk for at være med</button>}
-      {q ? <CategoryForm key={q.id} q={q} vals={answers.vals(q)} onChange={(v) => answers.edit(q.id, v)} status={answers.status} error={answers.err} onDone={() => { void answers.flush(); setOpen(null); window.scrollTo(0, 0) }} />
+      {q ? <CategoryForm key={q.id} q={q} token={token} vals={answers.vals(q)} onChange={(v) => answers.edit(q.id, v)} status={answers.status} error={answers.err} onDone={() => { void answers.flush(); setOpen(null); window.scrollTo(0, 0) }} />
         : <Overview state={state} token={token} vals={answers.vals} flush={answers.flush} saving={answers.status} err={answers.err} onOpen={(id) => { setOpen(id); window.scrollTo(0, 0) }} onDone={() => { setMine(false); void refresh() }} refresh={refresh} />}
     </>
   }

@@ -2,7 +2,7 @@
 
 **Klar:** gæst, quizmaster, TV og DJ; 15 kategorier; blandet pulje; ejerrolle med to svarfaser; sammenligning på TV; sessioner; kåring; demo; eksport, nulstilling og sletning. Databasen er i drift.
 
-**Ikke efterprøvet:** rigtige telefoner, iOS Safari, det rigtige TV, Spotify fra DJ-siden og sangopslag fra gæsternes egne telefoner. MusicBrainz svarede ofte “optaget” fra testmiljøet. Det bremser ikke gæsten, som blot skriver selv.
+**Ikke efterprøvet:** rigtige telefoner, iOS Safari, det rigtige TV og `mac.js` mod et rigtigt Spotify-program (logikken har egne tests). I en prøve med 65 kendte sange og ti samtidige opslag fandt opslaget Spotify-link til 62, og årstallet lå højst ét år fra det forventede for 58. Gæsten ser årstallet og kan rette det.
 
 ## Beslutninger
 

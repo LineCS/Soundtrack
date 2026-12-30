@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
 // Offentlige værdier, som må ligge i frontend. Nøglen giver kun adgang til funktionerne i public, der selv kræver et token.
 // Under udvikling bruges den lokale database gennem Vites proxy.
-const URL_ = import.meta.env.DEV ? location.origin : 'https://abgzvmpyturdzyuocakg.supabase.co'
+const URL_ = import.meta.env.DEV ? (typeof location === 'undefined' ? '' : location.origin) : 'https://abgzvmpyturdzyuocakg.supabase.co'
 const KEY = import.meta.env.DEV ? '' : 'sb_publishable_ThlFm0ukfqKKVkJSDuNQ6g_9HEmqx8r'
 
 const MESSAGES: Record<string, string> = {
@@ -62,6 +62,17 @@ export async function rpcRetry<T = void>(fn: string, args: Record<string, unknow
       await new Promise((r) => setTimeout(r, 600 * 2 ** i))
     }
   }
+}
+
+/** Serverfunktion til musikopslag. Findes ikke i den lokale testopsætning, og så bruges reserven i music.ts. */
+export async function musik<T>(body: Record<string, unknown>, signal: AbortSignal | undefined, ms: number): Promise<T> {
+  const timeout = AbortSignal.timeout(ms)
+  const r = await fetch(`${URL_}/functions/v1/musik`, {
+    method: 'POST', headers: { 'content-type': 'application/json', ...(KEY ? { apikey: KEY } : {}) }, body: JSON.stringify(body),
+    signal: signal && AbortSignal.any ? AbortSignal.any([signal, timeout]) : timeout,
+  })
+  if (!r.ok) throw new Error('BUSY')
+  return await r.json() as T
 }
 
 let client: SupabaseClient | null = null

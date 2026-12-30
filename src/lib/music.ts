@@ -1,8 +1,10 @@
+import { musik } from './api'
+
 /**
- * Opslag i MusicBrainz, en åben musikdatabase uden nøgle eller login.
- * Bruges kun som hjælp til at udfylde årstal, album og cover. Kan den ikke svare, skriver gæsten selv.
+ * Sangsøgning. Serverfunktionen “musik” finder sangen, det oprindelige årstal, album, cover og Spotify-link.
+ * Svarer den ikke, spørges MusicBrainz direkte. Svarer ingen af dem, skriver gæsten selv.
  */
-export interface Hit { key: string; artist: string; artists: string[]; title: string; album?: string; year?: number; cover?: string; mbid: string; duration_ms?: number }
+export interface Hit { key: string; artist: string; artists: string[]; title: string; album?: string; year?: number; cover?: string; link?: string; mbid?: string; duration_ms?: number }
 
 interface MbRelease { title: string; status?: string; date?: string; 'release-group'?: { id: string; 'primary-type'?: string; 'secondary-types'?: string[] } }
 export interface MbRecording {
@@ -10,13 +12,8 @@ export interface MbRecording {
   'artist-credit'?: { name: string; joinphrase?: string }[]; releases?: MbRelease[]
 }
 
-const esc = (s: string) => s.replace(/[+\-&|!(){}[\]^"~*?:\\/]/g, ' ').replace(/\b(AND|OR|NOT)\b/g, (w) => w.toLowerCase()).replace(/\s+/g, ' ').trim()
+export const cleanQuery = (s: string) => s.replace(/[+\-&|!(){}[\]^"~*?:\\/]/g, ' ').replace(/\b(AND|OR|NOT)\b/g, (w) => w.toLowerCase()).replace(/\s+/g, ' ').trim()
 const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '')
-
-export function buildQuery(artist: string, title: string): string {
-  const parts = [title && `recording:(${esc(title)})`, artist && `artist:(${esc(artist)})`].filter(Boolean)
-  return `${parts.join(' AND ')} AND status:official AND primarytype:(album OR single OR ep) NOT secondarytype:(compilation OR live OR remix)`
-}
 
 export function toHits(recs: MbRecording[]): Hit[] {
   const map = new Map<string, Hit & { score: number }>()
@@ -48,20 +45,29 @@ export function toHits(recs: MbRecording[]): Hit[] {
 const cache = new Map<string, Hit[]>()
 let last = 0
 
-export async function searchMusic(artist: string, title: string, signal: AbortSignal): Promise<Hit[]> {
-  const q = buildQuery(artist, title)
+export async function searchMusic(token: string, text: string, signal: AbortSignal): Promise<Hit[]> {
+  const q = cleanQuery(text).toLowerCase()
   const known = cache.get(q); if (known) return known
-  for (let i = 0; i < 5; i++) {
+  const keep = (h: Hit[]) => { cache.set(q, h); return h }
+  try {
+    const rows = await musik<{ artist: string; title: string; album?: string; mbid: string }[]>({ token, q }, signal, 9000)
+    return keep(rows.map((r) => ({ ...r, key: norm(r.artist) + '|' + norm(r.title), artists: [r.artist] })))
+  } catch { signal.throwIfAborted() }
+  for (let i = 0; i < 4; i++) {
     const wait = Math.max(0, last + 1100 - Date.now()) + (i ? 700 * i + Math.random() * 900 : 0)
     await new Promise((r) => setTimeout(r, wait))
     signal.throwIfAborted(); last = Date.now()
     try {
-      const r = await fetch(`https://musicbrainz.org/ws/2/recording?fmt=json&limit=60&query=${encodeURIComponent(q)}`, { signal: AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : signal })
-      if (r.ok) { const h = toHits(((await r.json()) as { recordings: MbRecording[] }).recordings ?? []); cache.set(q, h); return h }
+      const r = await fetch(`https://musicbrainz.org/ws/2/recording?fmt=json&limit=60&dismax=true&query=${encodeURIComponent(q)}`, { signal: AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : signal })
+      if (r.ok) return keep(toHits(((await r.json()) as { recordings: MbRecording[] }).recordings ?? []))
     } catch (e) { if (signal.aborted) throw e }
   }
   throw new Error('BUSY')
 }
+
+/** Årstal, album, cover og Spotify-link til den valgte sang. Null, hvis opslaget ikke svarer. */
+export const lookUp = (token: string, h: Pick<Hit, 'artist' | 'title' | 'album' | 'mbid'>) =>
+  musik<Partial<Hit>>({ token, pick: { artist: h.artist, title: h.title, album: h.album, mbid: h.mbid } }, undefined, 15000).catch(() => null)
 
 /** Link, der åbner nummeret i Spotify-appen. Uden gæstens eget link åbnes en søgning. */
 export const spotifyUrl = (t: { link?: string; artist?: string; title?: string; album?: string }) =>

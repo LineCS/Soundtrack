@@ -63,10 +63,16 @@ export function Settings({ s, ctl }: { s: AdminState; ctl: Ctl }) {
   const save = async () => setSaved(await ctl.run(() => rpc('admin_update_event', { p_session: ctl.session, p_event: ctl.id, p_patch: { ...f, expected_guests: Number(f.expected_guests) || 12, recommended_answers: Number(f.recommended_answers) || 0, min_answers: Number(f.min_answers) || 0, music_seconds: f.music_seconds && Math.min(600, Math.max(5, Number(f.music_seconds))) } })))
   const tv = appUrl('#/tv/' + ev.display_token), dj = appUrl('#/dj/' + ev.dj_token)
   const typed = ev.is_demo && ask !== 'delete' ? undefined : ev.name
+  const mac = `curl -s ${new URL('mac.js', location.href.split('#')[0]).href} | caffeinate -i osascript -l JavaScript - ${ev.dj_token}`
   return <div className="stack">
     <section className="panel"><h2>Skærme</h2><div className="cols">
       <div><h3>TV eller projektor</h3><p className="muted">Åbn på den computer, der er sluttet til TV’et, og tryk på fuld skærm.</p><div className="row wrap"><a className="btn" href={tv} target="_blank" rel="noreferrer">Åbn TV-visning</a><Copy text={tv} label="Kopiér link" /></div></div>
-      <div><h3>DJ-siden</h3><p className="muted">Åbn på den telefon, der spiller musikken. Den viser nummeret, men ikke hvem der har valgt det. Giv den til en, der ikke gætter med på musikken.</p><div className="row wrap"><a className="btn ghost" href={dj} target="_blank" rel="noreferrer">Åbn DJ-siden</a><Copy text={dj} label="Kopiér link" /></div><details><summary>Vis QR-kode til DJ’en</summary><Qr url={dj} size={180} /></details></div></div></section>
+      <div><h3>DJ-siden, kun som reserve</h3><p className="muted">Bruges, hvis Mac’en ikke kan spille. Den viser sangens navn, så den, der åbner den, kan ikke gætte med på den sang.</p><div className="row wrap"><a className="btn ghost" href={dj} target="_blank" rel="noreferrer">Åbn DJ-siden</a><Copy text={dj} label="Kopiér link" /></div><details><summary>Vis QR-kode til DJ’en</summary><Qr url={dj} size={180} /></details></div></div></section>
+    <section className="panel" id="musik"><h2>Musik fra din Mac</h2><p>Mac’en spiller selv hver sang i Spotify, så ingen skal være DJ. {ev.dj_online && <strong className="ok-text">Forbundet</strong>}</p>
+      <ol className="steps"><li>Åbn Spotify på Mac’en, og log ind. Slå beskeder om nye sange fra i Spotifys indstillinger, så titlen ikke popper op på TV’et.</li>
+        <li>Åbn programmet Terminal. Tryk Cmd og mellemrum, skriv Terminal, og tryk Enter.</li>
+        <li>Kopiér kommandoen, sæt den ind i Terminal med Cmd og V, og tryk Enter.<div className="row wrap"><Copy text={mac} label="Kopiér kommandoen" /></div></li>
+        <li>Spørger Mac’en, om Terminal må styre Spotify, så tryk OK. Der skal stå “Klar”. Lad vinduet være åbent hele aftenen, og læg det om bag TV-visningen.</li></ol></section>
     <form className="panel stack" onSubmit={(e) => { e.preventDefault(); void save() }}><h2>Arrangementet</h2>
       {text('name', 'Navn')}{text('headline', 'Overskrift til gæsterne', true)}{text('subtitle', 'Undertitel', true)}
       <label className="field"><span>Velkomsttekst<em>valgfrit</em></span><textarea rows={8} value={f.welcome} onChange={(e) => set('welcome', e.target.value)} maxLength={3000} /><small>Tom linje giver nyt afsnit. **To stjerner** giver fed skrift.</small></label>

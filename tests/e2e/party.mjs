@@ -57,7 +57,9 @@ const guests = await Promise.all(NAMES.map(async (name, i) => {
   for (let k = 0; k < n; k++) {
     await p.locator('.cat').nth((i + k * 4) % 15).click()
     const [a, t] = SONGS[(i * 3 + k) % 12]
-    await p.getByLabel('Kunstner', { exact: true }).fill(a); await p.getByLabel('Sangtitel').fill(t)
+    if (i <= 1 && !k) { await p.getByLabel('Find sangen').fill(a + ' ' + t) } else await btn(p, 'Jeg kan ikke finde den. Skriv selv').click()
+    if (i === 1 && !k) { await p.getByText('Søgningen svarer ikke lige nu').waitFor(); await btn(p, 'Jeg kan ikke finde den. Skriv selv').click() }
+    if (i || k) { await p.getByLabel('Kunstner', { exact: true }).fill(a); await p.getByLabel('Sangtitel').fill(t) }
     if (i === 0 && k === 0) { await p.locator('.hits button').first().click(); await p.locator('.picked').waitFor(); await p.waitForFunction(() => [...document.querySelectorAll('input')].some((x) => x.value === '1974')) }
     await p.locator('textarea').fill(`Min historie nummer ${k + 1}. Den er lang nok til at give et godt spor.`)
     if (!i && k === 0) await shot(p, 'gaest-svar', { fullPage: true })
@@ -135,7 +137,7 @@ await play(0)
 await admin.getByText('af 12 har svaret').first().waitFor(); await admin.locator('.count b').filter({ hasText: '10' }).waitFor()
 ok(true, 'Kontrolpanelet tæller 10 af 12 bekræftede gæt')
 await tv.locator('.tv-count b').filter({ hasText: '10' }).waitFor()
-await btn(admin, 'Meld musikken i gang').click(); await tv.locator('.spin').waitFor(); await shot(tv, 'tv-gaet'); await shot(admin, 'admin-gaet'); await shot(dj, 'dj'); await shot(guests[0], 'gaest-sendt')
+await admin.getByText('Sjældne valg').click(); await btn(admin, 'Drej pladen på TV').click(); await tv.locator('.spin').waitFor(); await shot(tv, 'tv-gaet'); await shot(admin, 'admin-gaet'); await shot(dj, 'dj'); await shot(guests[0], 'gaest-sendt')
 const djTitle = await dj.locator('h1').textContent(); const tvText = await tv.locator('body').innerText()
 ok(!tvText.includes(djTitle), 'TV viser ikke titlen, mens der gættes')
 ok(!(await admin.locator('.live').innerText()).includes(djTitle), 'Kontrolpanelet viser ikke titlen, mens der gættes')
@@ -158,7 +160,7 @@ const finish = async () => { await go('Luk for gæt'); await admin.getByText('Lu
 await finish()
 // Sen gæst
 const late = await ctx(phone, 'Sen'); await late.goto(`${BASE}#/e/${code}`); await late.getByLabel('Dit navn').fill('Mads'); await btn(late, 'Kom i gang').click(); await btn(late, 'Besvar kategorier').click()
-await late.locator('.cat').first().click(); await late.getByLabel('Kunstner').fill('Kim Larsen'); await late.getByLabel('Sangtitel').fill('Midt om natten'); await btn(late, 'Færdig').click(); await btn(late, /^Send 1 svar/).click()
+await late.locator('.cat').first().click(); await btn(late, 'Jeg kan ikke finde den. Skriv selv').click(); await late.getByLabel('Kunstner').fill('Kim Larsen'); await late.getByLabel('Sangtitel').fill('Midt om natten'); await btn(late, 'Færdig').click(); await btn(late, /^Send 1 svar/).click()
 await admin.getByText(`af ${total + 1} spillet`).waitFor(); ok(true, 'En gæst, der kommer for sent, kan være med, og svaret ryger i puljen')
 await btn(admin, 'Vis stillingen på TV').click(); await tv.getByText('Stillingen').waitFor(); await tv.waitForTimeout(800); ok(await tv.evaluate(() => document.querySelector('.tv-board .board tr:last-child').getBoundingClientRect().bottom <= innerHeight), 'hele stillingen kan være på TV-skærmen'); await shot(tv, 'tv-stilling'); await go('Tilbage til quizzen')
 await btn(admin, /^Afslut session/).click(); await btn(admin, 'Kår sessionens vinder').click(); await tv.getByText('Session 1', { exact: true }).waitFor(); await tv.waitForTimeout(800); await shot(tv, 'tv-session'); await shot(guests[0], 'gaest-session'); await go('Start næste session'); ok(true, 'Sessionen kåres, og næste besvarelse springer sammenligningen over'); await btn(admin, 'Afslut og kår').click(); await btn(admin, 'Gå til kåringen').last().click()
