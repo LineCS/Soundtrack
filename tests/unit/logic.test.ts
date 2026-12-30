@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fmtPct, genitive, guide, list, primaryAction, toCsv } from '../../src/lib/logic'
-import { cleanQuery, spotifyUrl, toHits } from '../../src/lib/music'
+import { cleanQuery, playable, trackLink, spotifyUrl, toHits } from '../../src/lib/music'
 import type { AdminState } from '../../src/lib/types'
 
 const S = (ev: object, x: object = {}) => ({ event: { screen: 'lobby', mode: 'pool', paused: false, finale_step: 0, ...ev }, pool: { total: 5, remaining: 5, played: 0 }, questions: [], ...x }) as unknown as AdminState
@@ -43,5 +43,10 @@ describe('musikopslag', () => {
     expect(h).toHaveLength(1); expect(h[0]).toMatchObject({ year: 1976, album: 'Arrival' }); expect(h[0].cover).toContain('rg1')
   })
   it('fjerner søgesyntaks', () => expect(cleanQuery('AC/DC T.N.T. (OR "x")')).toBe('AC DC T.N.T. or x'))
+  it('kan sangen spille på Mac’en', () => {
+    const id = '4xiaE15ARCs5CVPA6J8gmC'
+    for (const l of [`https://open.spotify.com/track/${id}`, `https://open.spotify.com/intl-da/track/${id}?si=abc`]) { expect(playable({ link: l })).toBe(true); expect(trackLink(`Hør den her ${l}`)).toBe(`https://open.spotify.com/track/${id}`) }
+    for (const l of [undefined, '', `https://open.spotify.com/album/${id}`, `https://open.spotify.com/playlist/${id}`, 'https://spotify.link/abc', 'https://open.spotify.com/track/kort']) expect(playable({ link: l })).toBe(false)
+  })
   it('Spotify-link', () => { expect(spotifyUrl({ link: 'https://open.spotify.com/track/1' })).toContain('/track/1'); expect(spotifyUrl({ artist: 'Björk', title: 'Jóga' })).toBe('https://open.spotify.com/search/Bj%C3%B6rk%20J%C3%B3ga') })
 })

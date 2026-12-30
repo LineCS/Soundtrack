@@ -108,10 +108,15 @@ async function viaMusicBrainz(a: Pick): Promise<Found | null> {
 
 /** Sangen kan hedde noget lidt andet hos Spotify, så flere skrivemåder prøves på én gang. Den første, der giver svar, vinder. */
 async function spotify(a: Pick, album?: string) {
-  const ask = (track_name: string, release_name: string) => labs('spotify-id-from-metadata', { artist_name: a.artist, release_name, track_name })
+  const ask = (track_name: string, release_name: string, artist_name = a.artist) => labs('spotify-id-from-metadata', { artist_name, release_name, track_name })
+  // “Bangles” hedder “The Bangles” hos Spotify, og gæstesangere står ikke i kunstnernavnet.
+  const lead = a.artist.replace(/\s+(?:feat\.?|ft\.?|featuring|med)\s.*$/i, '')
+  const the = /^the\s/i.test(lead) ? lead.replace(/^the\s+/i, '') : 'The ' + lead
+  const plain = a.title.replace(/\s*[([][^)\]]*[)\]]\s*$/, '')
   const all = await Promise.all([
     ask(a.title, album || a.title), a.album && a.album !== album ? ask(a.title, a.album) : null,
     a.mbid ? labs('spotify-id-from-mbid', { recording_mbid: a.mbid }) : null,
+    ask(a.title, album || 'x', the), lead !== a.artist ? ask(a.title, album || 'x', lead) : null, plain && plain !== a.title ? ask(plain, album || 'x', lead) : null,
     ask(a.title + ' - Remastered 2009', 'x'), ask(a.title + ' - Remastered', 'x'), ask(a.title.replace(/\bPart\b/, 'Pt.'), 'x'), ask(a.title.replace(/\bPart\b/, 'Pt.') + ' - 2011 Remastered Version', 'x'),
   ])
   const id = all.map((r) => r?.[0]?.spotify_track_ids?.[0]).find((x) => /^\w{22}$/.test(x ?? ''))

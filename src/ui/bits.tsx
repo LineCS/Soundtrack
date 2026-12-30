@@ -15,6 +15,13 @@ export function Vinyl({ spin, label, cover, className = '' }: { spin?: boolean; 
   )
 }
 
+/** Hvor mange der har svaret, med en prik pr. deltager. Tæller alle ens, også den, der har valgt sangen. */
+export function Answered({ n = 0, of = 0 }: { n?: number; of?: number }) {
+  if (!of) return null
+  return <div className="answered" role="status"><p><b>{n}</b> af {of} har svaret</p>
+    {of <= 24 && <div aria-hidden="true">{Array.from({ length: of }, (_, i) => <i key={i} className={i < n ? 'on' : ''} />)}</div>}</div>
+}
+
 export const Note = ({ children, tone = 'info' }: { children: ReactNode; tone?: 'info' | 'bad' | 'good' }) =>
   <p className={`note ${tone}`} role={tone === 'bad' ? 'alert' : 'status'}>{children}</p>
 

@@ -1,10 +1,10 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { LABEL, appUrl, fmtScore, list, primaryAction } from '../lib/logic'
+import { ASK, LABEL, appUrl, fmtScore, list, primaryAction } from '../lib/logic'
 import { adminSession, useNext, useNextKey } from '../lib/remote'
 import type { AdminState, DisplayState, Entry, Standing } from '../lib/types'
 import { useCountdown, useFresh, useLive, useTimeUp, useWakeLock } from '../lib/useLive'
-import { Award, Vinyl } from '../ui/bits'
+import { Answered, Award, Vinyl } from '../ui/bits'
 
 export function Display({ token }: { token: string }) {
   const { state, error, offline, offset, refresh } = useLive<DisplayState>('display_state', { p_token: token }, ['flow', 'guests', 'guess'])
@@ -125,7 +125,7 @@ function EntryScene({ s, e, offset }: { s: DisplayState; e: Entry; offset: numbe
       : <><h1><span aria-hidden="true">{e.category.icon} </span>{e.category.title}</h1>
         {v.anecdote && <blockquote>{v.anecdote}</blockquote>}
         {v.own_year && <p className="lede">{e.category.own_year_label} <strong>{v.own_year}</strong></p>}
-        <p className="tv-ask">{paused ? 'Pause' : !guessing ? 'Der er lukket for svar' : left === 0 ? 'Tiden er gået' : e.part === 'person' ? 'Hvem har valgt sangen?' : 'Hvilket nummer er det?'}</p>
-        {guessing && <p className="tv-count"><b>{e.guessed}</b> af {e.expected} har svaret</p>}</>}
+        <p className="tv-ask">{paused ? 'Pause' : !guessing ? 'Der er lukket for svar' : left === 0 ? 'Tiden er gået' : ASK[e.part]}</p>
+        {guessing && <Answered n={e.guessed} of={e.expected} />}</>}
     </div></div>
 }

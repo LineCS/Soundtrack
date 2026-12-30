@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { rpc } from '../lib/api'
-import { LABEL, appUrl, genitive, guide, primaryAction } from '../lib/logic'
+import { ASK, LABEL, appUrl, genitive, guide, primaryAction } from '../lib/logic'
 import { spotifyUrl } from '../lib/music'
 import { pauseQuiz } from '../lib/remote'
 import type { AdminState, Cat, Track } from '../lib/types'
@@ -51,7 +51,7 @@ export function AdminLive({ s, ctl, offset }: { s: AdminState; ctl: Ctl; offset:
     <section className="stage">
       {ev.paused ? <><p className="over">Pause</p><h2>Quizzen holder pause</h2><p className="muted">Alt er gemt. Fortsæt, når I er klar.</p></>
         : ev.screen === 'entry' && entry ? <>
-          <p className="over">Besvarelse {entry.number} af {entry.total} · {entry.phase !== 'guessing' ? PHASE[entry.phase] : entry.part === 'person' ? 'Hvem har valgt sangen?' : 'Hvilket nummer er det?'}</p>
+          <p className="over">Besvarelse {entry.number} af {entry.total} · {entry.phase !== 'guessing' ? PHASE[entry.phase] : ASK[entry.part]}</p>
           <h2><span aria-hidden="true">{entry.category.icon} </span>{entry.category.title}</h2>
           {entry.shown.anecdote && <blockquote>{entry.shown.anecdote}</blockquote>}
           {entry.phase === 'guessing' && <div className="count"><b>{entry.guessed}</b><span>af {entry.expected} har svaret{left != null && <> · <strong>{left} sek.</strong></>}</span>{!!s.waiting?.length && s.waiting.length <= 6 && <small>Mangler: {s.waiting.join(', ')}</small>}</div>}

@@ -3,8 +3,9 @@ import { ApiError, explain, rpc, rpcRetry } from '../lib/api'
 import { LABEL, list, newToken } from '../lib/logic'
 import type { Cat, Entry, Guess, GuestQuestion, GuestState, Vals } from '../lib/types'
 import { useCountdown, useLive, useTimeUp } from '../lib/useLive'
-import { Award, Board, Note, Prose, Vinyl } from '../ui/bits'
+import { Answered, Award, Board, Note, Prose, Vinyl } from '../ui/bits'
 import { adminSession } from '../lib/remote'
+import { playable } from '../lib/music'
 import { CategoryForm, clearGone } from './CategoryForm'
 import { Remote } from './Remote'
 
@@ -98,12 +99,14 @@ function useAnswers(token: string, state: GuestState | null, refresh: () => Prom
 }
 
 function Session({ token, code, onLost }: { token: string; code: string; onLost: () => void }) {
-  const { state, error, offline, refresh, offset } = useLive<GuestState>('guest_state', { p_token: token }, ['flow'])
+  const { state, error, offline, refresh, offset } = useLive<GuestState>('guest_state', { p_token: token }, ['flow', 'guess'])
   const [spread] = useState(() => 400 + Math.random() * 800)
   useTimeUp(state?.event, state?.entry, offset, refresh, spread)
   const answers = useAnswers(token, state, refresh)
   const [open, setOpen] = useState<string | null>(null)
   const [mine, setMine] = useState(false)
+  // Sange uden musik, som gæsten har sagt ja til at sende. De spørges der ikke om igen.
+  const [silent, setSilent] = useState<string[]>([])
   const [boss] = useState(adminSession)
   const screen = state?.event.screen; const entryId = state?.entry?.id
   // Når der skal gættes, skal telefonen selv skifte tilbage, medmindre gæsten er midt i at skrive.
@@ -122,8 +125,8 @@ function Session({ token, code, onLost }: { token: string; code: string; onLost:
     const live = ev.screen === 'entry' && state.entry?.phase === 'guessing'
     return <>{bar}
       {live && <button className="callout" onClick={() => { setOpen(null); setMine(false) }}>Der gættes lige nu. Tryk for at være med</button>}
-      {q ? <CategoryForm key={q.id} q={q} token={token} vals={answers.vals(q)} onChange={(v) => answers.edit(q.id, v)} status={answers.status} error={answers.err} onDone={() => { void answers.flush(); setOpen(null); window.scrollTo(0, 0) }} />
-        : <Overview state={state} token={token} vals={answers.vals} flush={answers.flush} saving={answers.status} err={answers.err} onOpen={(id) => { setOpen(id); window.scrollTo(0, 0) }} onDone={() => { setMine(false); void refresh() }} refresh={refresh} />}
+      {q ? <CategoryForm key={q.id} q={q} token={token} vals={answers.vals(q)} onChange={(v) => answers.edit(q.id, v)} status={answers.status} error={answers.err} onSilent={() => setSilent((x) => [...x, q.id])} onDone={() => { void answers.flush(); setOpen(null); window.scrollTo(0, 0) }} />
+        : <Overview state={state} token={token} vals={answers.vals} flush={answers.flush} saving={answers.status} err={answers.err} known={silent} onOpen={(id) => { setSilent((x) => x.filter((y) => y !== id)); setOpen(id); window.scrollTo(0, 0) }} onDone={() => { setMine(false); void refresh() }} refresh={refresh} />}
     </>
   }
   const edit = ev.submissions_open && ev.status !== 'finished' ? <button className="btn ghost" onClick={() => setMine(true)}>{state.me.submitted ? 'Ret eller tilføj svar' : 'Besvar kategorier'}</button> : null
@@ -132,8 +135,8 @@ function Session({ token, code, onLost }: { token: string; code: string; onLost:
   </main></>
 }
 
-function Overview({ state, token, vals, flush, saving, err, onOpen, onDone, refresh }: {
-  state: GuestState; token: string; vals: (q: GuestQuestion) => Vals; flush: () => Promise<boolean>; saving: string; err: string
+function Overview({ state, token, vals, flush, saving, err, known, onOpen, onDone, refresh }: {
+  state: GuestState; token: string; vals: (q: GuestQuestion) => Vals; flush: () => Promise<boolean>; saving: string; err: string; known: string[]
   onOpen: (id: string) => void; onDone: () => void; refresh: () => Promise<void>
 }) {
   const { event: ev, questions: qs, me } = state
@@ -141,7 +144,11 @@ function Overview({ state, token, vals, flush, saving, err, onOpen, onDone, refr
   const ready = qs.filter((q) => clearGone(q, vals(q)).ready).length
   const need = Math.max(1, ev.min_required ? Math.min(ev.min_answers, qs.length) : 1)
   const goal = Math.min(Math.max(ev.recommended_answers, need), qs.length)
+  const mute = (q: GuestQuestion) => !q.locked && clearGone(q, vals(q)).ready && !playable(vals(q))
+  const [ask, setAsk] = useState(false)
+  const quiet = qs.filter((q) => mute(q) && !known.includes(q.id))
   const send = async () => {
+    if (quiet.length && !ask) { setAsk(true); return }
     setBusy(true); setMsg('')
     try { if (!(await flush())) throw new ApiError('OFFLINE'); await rpcRetry('guest_submit', { p_token: token }); await refresh(); onDone() } catch (e) { setMsg(explain(e)) } finally { setBusy(false) }
   }
@@ -153,13 +160,14 @@ function Overview({ state, token, vals, flush, saving, err, onOpen, onDone, refr
         const s = clearGone(q, vals(q))
         return <li key={q.id}><button className={`cat ${s.ready ? 'done' : s.any ? 'part' : ''}`} onClick={() => onOpen(q.id)}>
           <span className="ico" aria-hidden="true">{q.icon || '♪'}</span><span className="t">{q.title}</span>
-          <span className="s">{s.ready ? vals(q).title ?? vals(q).album ?? 'Besvaret' : s.any ? 'Mangler lidt' : ''}</span>
+          <span className="s">{s.ready ? <>{vals(q).title ?? vals(q).album ?? 'Besvaret'}{mute(q) && <em className="mute">Kan ikke spille</em>}</> : s.any ? 'Mangler lidt' : ''}</span>
         </button></li>
       })}</ul>
       <div className="bar">
         {(msg || err) && <Note tone="bad">{msg || err}</Note>}
+        {ask && !!quiet.length && <Note tone="bad">{quiet.length === 1 ? `${vals(quiet[0]).title ?? 'En sang'} er ikke forbundet til Spotify og kan ikke spille.` : `${quiet.length} sange er ikke forbundet til Spotify og kan ikke spille.`} <button type="button" className="text" onClick={() => onOpen(quiet[0].id)}>Ret {quiet.length === 1 ? 'den' : 'den første'}</button></Note>}
         <div className="pips" aria-hidden="true">{Array.from({ length: goal }, (_, i) => <i key={i} className={i < ready ? 'on' : ''} />)}{ready > goal && <b>+{ready - goal}</b>}</div>
-        <button className="btn" disabled={busy || ready < need} onClick={() => void send()}>{busy ? 'Sender' : !ready ? 'Vælg en kategori for at begynde' : ready < need ? `Besvar ${need - ready} mere` : me.submitted ? 'Gem og gå tilbage' : `Send ${ready === 1 ? '1 svar' : ready + ' svar'}`}</button>
+        <button className="btn" disabled={busy || ready < need} onClick={() => void send()}>{busy ? 'Sender' : ask && quiet.length ? 'Send alligevel' : !ready ? 'Vælg en kategori for at begynde' : ready < need ? `Besvar ${need - ready} mere` : me.submitted ? 'Gem og gå tilbage' : `Send ${ready === 1 ? '1 svar' : ready + ' svar'}`}</button>
         <p className="fine">{saving === 'offline' ? 'Gemt på telefonen. Sendes, når der er forbindelse.' : 'Gemmes løbende. Du kan tilføje flere, indtil der lukkes.'}</p>
       </div>
     </main>
@@ -229,7 +237,17 @@ function Guessing({ state, entry, token, offset, edit }: { state: GuestState; en
     return v[c] == null || v[c] === '' ? '' : mine ? `${v[c]} af ${people.length}` : String(v[c])
   }
   const name = (c: Cat) => c === 'person' ? 'Personen' : c === 'extra' ? entry.category.extra_guess : LABEL[c]
-  const cats = entry.cats.filter((c) => (c === 'person') === (entry.part === 'person'))
+  const cats = entry.cats.filter((c) => entry.part === 'all' || (c === 'person') === (entry.part === 'person'))
+  const music = cats.filter((c) => c !== 'person'); const both = cats.includes('person') && music.length > 0
+
+  // Musikken ligger under kanten på en telefon. Knappen fører derned først, så ingen sender uden at have set den.
+  const partRef = useRef<HTMLHeadingElement>(null); const [below, setBelow] = useState(true)
+  useEffect(() => {
+    const el = partRef.current; if (!el || !below) return
+    const o = new IntersectionObserver((x) => { if (x.some((y) => y.isIntersecting)) setBelow(false) }, { rootMargin: '0px 0px -35% 0px' })
+    o.observe(el); return () => o.disconnect()
+  }, [below, editing, open])
+  const first = both && below && !sent
 
   const head = <header className="guess-head"><p className="over"><span aria-hidden="true">{entry.category.icon} </span>{entry.category.title}</p>
     {left != null && entry.phase === 'guessing' && !(open && editing) && <Clock left={left} />}
@@ -237,18 +255,21 @@ function Guessing({ state, entry, token, offset, edit }: { state: GuestState; en
     {entry.shown.own_year && <p className="muted">{entry.category.own_year_label} <strong>{entry.shown.own_year}</strong></p>}</header>
 
   if (open && editing) return <>{head}
-    <form className="stack" onSubmit={(e) => { e.preventDefault(); void confirm() }}>
-      {entry.part === 'person' ? <fieldset className="people"><legend>{mine ? 'Hvem gætter, at det er dig?' : 'Hvem har valgt sangen?'}<small>{mine ? 'Tryk på dem, der gør. Resten er et nej.' : 'Tryk på den, du tror på.'}</small></legend>
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (first) partRef.current?.scrollIntoView({ behavior: 'smooth' }); else void confirm() }}>
+      {cats.includes('person') && <fieldset className="people"><legend>{mine ? 'Hvem gætter, at det er dig?' : 'Hvem har valgt sangen?'}<small>{mine ? 'Tryk på dem, der gør. Resten er et nej.' : 'Tryk på den, du tror på.'}</small></legend>
         {people.map((p) => { const on = typeof g.person === 'object' ? !!g.person[p.id] : g.person === p.id
-          return <button type="button" key={p.id} aria-pressed={on} onClick={() => set('person', mine ? { ...(typeof g.person === 'object' ? g.person : {}), [p.id]: !on } : p.id)}>{p.name}{mine && <i>{on ? 'ja' : 'nej'}</i>}</button> })}</fieldset>
-      : cats.map((c) => <label className="field" key={c}><span>{mine ? OWNER_Q[c] : name(c)}</span>
+          return <button type="button" key={p.id} aria-pressed={on} onClick={() => set('person', mine ? { ...(typeof g.person === 'object' ? g.person : {}), [p.id]: !on } : p.id)}>{p.name}{mine && <i>{on ? 'ja' : 'nej'}</i>}</button> })}</fieldset>}
+      {both && <h2 className="part" ref={partRef}>{mine ? 'Hvor mange rammer musikken?' : 'Hvilket nummer er det?'}</h2>}
+      {music.map((c) => <label className="field" key={c}><span>{mine ? OWNER_Q[c] : name(c)}</span>
         {mine ? <select value={g[c as 'title'] ?? ''} onChange={(e) => set(c, e.target.value)}><option value="">Vælg antal</option>{Array.from({ length: people.length + 1 }, (_, i) => <option key={i} value={i}>{i === 0 ? 'Ingen' : i === people.length ? `Alle ${i}` : i}</option>)}</select>
-          : <input value={g[c as 'title'] ?? ''} onChange={(e) => set(c, c === 'year' ? e.target.value.replace(/\D/g, '').slice(0, 4) : e.target.value)} inputMode={c === 'year' ? 'numeric' : 'text'} maxLength={120} autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="next" />}</label>)}
+          : <input value={g[c as 'title'] ?? ''} onChange={(e) => set(c, c === 'year' ? e.target.value.replace(/\D/g, '').slice(0, 4) : e.target.value)} inputMode={c === 'year' ? 'numeric' : 'text'} maxLength={120} autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint={c === music.at(-1) ? 'done' : 'next'}
+            onKeyDown={(e) => { if (e.key !== 'Enter') return; const all = [...e.currentTarget.form!.querySelectorAll('input')]; const n = all[all.indexOf(e.currentTarget) + 1]; e.preventDefault(); if (n) n.focus(); else e.currentTarget.blur() }} />}</label>)}
       {err && <Note tone="bad">{err}</Note>}
-      <div className="sticky">{left != null && <Clock left={left} />}<button className="btn" disabled={busy}>{busy ? 'Sender' : sent ? 'Gem ændringen' : 'Send mit svar'}</button></div>
+      <div className="sticky">{left != null && <Clock left={left} />}<button className="btn" disabled={busy}>{busy ? 'Sender' : first ? 'Videre til musikken' : sent ? 'Gem ændringen' : 'Send mit svar'}</button></div>
     </form>{!state.me.submitted && edit}</>
   if (open) return <>{head}<section className="receipt"><p className="tick">Dit svar er modtaget</p>
     <dl>{cats.map((c) => <div key={c}><dt>{name(c)}</dt><dd>{show(c, g) || 'Intet svar'}</dd></div>)}</dl>
+    <Answered n={entry.guessed} of={entry.expected} />
     <button className="btn ghost" onClick={() => setEditing(true)}>Ret mit svar</button></section>{!state.me.submitted && edit}</>
 
   const pts = state.result?.points ?? {}; const saved = entry.phase === 'guessing' ? g : state.guess?.vals ?? {}; const review = state.result?.review

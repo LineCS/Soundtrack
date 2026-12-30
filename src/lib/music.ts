@@ -69,6 +69,12 @@ export async function searchMusic(token: string, text: string, signal: AbortSign
 export const lookUp = (token: string, h: Pick<Hit, 'artist' | 'title' | 'album' | 'mbid'>) =>
   musik<Partial<Hit>>({ token, pick: { artist: h.artist, title: h.title, album: h.album, mbid: h.mbid } }, undefined, 15000).catch(() => null)
 
+const TRACK = /open\.spotify\.com\/(?:intl-[a-z-]+\/)?track\/([A-Za-z0-9]{22})(?![A-Za-z0-9])/
+/** Samme krav som Mac'en, der spiller: et link til selve sangen. Et album, en playliste eller et kort link spiller ikke. */
+export const playable = (v: { link?: string }) => TRACK.test(v.link ?? '')
+/** Spotify deler tit linket med tekst omkring. Kun selve sangen gemmes. */
+export const trackLink = (s: string) => { const m = TRACK.exec(s); return m ? 'https://open.spotify.com/track/' + m[1] : s.trim() }
+
 /** Link, der åbner nummeret i Spotify-appen. Uden gæstens eget link åbnes en søgning. */
 export const spotifyUrl = (t: { link?: string; artist?: string; title?: string; album?: string }) =>
   t.link ?? `https://open.spotify.com/search/${encodeURIComponent([t.artist, t.title ?? t.album].filter(Boolean).join(' '))}`

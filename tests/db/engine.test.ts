@@ -48,6 +48,15 @@ async function startRound(n = 4, qi = 1) {
 }
 const guess = (g: Guest, entry: string, vals: any, confirm = true, part = 'person') => rpc('guest_save_guess', { p_token: g.t, p_entry: entry, p_part: part, p_vals: vals, p_confirm: confirm })
 
+const timed = async (n = 4) => {
+  const p = await party(n), q = p.q[1]
+  await rpc('admin_save_question', { p_session: S, p_event: p.ev, p_id: q.id, p_data: { title: 'x', config: { ...q.config, time_limit: 60 } } })
+  for (let i = 0; i < Math.min(n, 4); i++) await rpc('guest_save_answer', { p_token: p.guests[i].t, p_question: q.id, p_vals: song(i) })
+  await flow(p.ev, 'start_pool'); const s = await flow(p.ev, 'next')
+  return { ...p, e: s.entry.id as string, state: () => rpc('admin_state', { p_session: S, p_event: p.ev }), left: (sec: number) => sql(`update quiz.entries set deadline = now() + make_interval(secs => $2) where id=$1`, [s.entry.id, sec]) }
+}
+const up = (ev: string) => rpc<boolean>('time_up', { p_event: ev })
+
 describe('tekstsammenligning', () => {
   const cases: [string, string, boolean][] = [
     ['queen', 'Queen', true], ['  QUEEN! ', 'Queen', true], ['Beatels', 'The Beatles', true], ['beatles', 'The Beatles', true],
@@ -248,14 +257,6 @@ describe('forløb', () => {
     s = await flow(p.ev, 'pause'); expect(s.entry.deadline).toBeNull(); expect(s.entry.remaining_ms).toBeGreaterThan(55000)
     s = await flow(p.ev, 'resume'); expect(new Date(s.entry.deadline).getTime() - Date.now()).toBeGreaterThan(50000)
   })
-  const timed = async (n = 4) => {
-    const p = await party(n), q = p.q[1]
-    await rpc('admin_save_question', { p_session: S, p_event: p.ev, p_id: q.id, p_data: { title: 'x', config: { ...q.config, time_limit: 60 } } })
-    for (let i = 0; i < Math.min(n, 4); i++) await rpc('guest_save_answer', { p_token: p.guests[i].t, p_question: q.id, p_vals: song(i) })
-    await flow(p.ev, 'start_pool'); const s = await flow(p.ev, 'next')
-    return { ...p, e: s.entry.id as string, state: () => rpc('admin_state', { p_session: S, p_event: p.ev }), left: (sec: number) => sql(`update quiz.entries set deadline = now() + make_interval(secs => $2) where id=$1`, [s.entry.id, sec]) }
-  }
-  const up = (ev: string) => rpc<boolean>('time_up', { p_event: ev })
   it('når tiden er gået, tages præcis ét trin, uanset hvor mange der melder det', async () => {
     const p = await timed(12); const v0 = (await p.state()).event.version
     expect(await up(p.ev)).toBe(false) // for tidligt
@@ -462,6 +463,45 @@ describe('ejerrollen', () => {
     for (const g of p.guests) await expect(guess(g, e, val(g))).rejects.toThrow('GUESS_CLOSED')
     await flow(p.ev, 'lock')
     for (const g of p.guests) await expect(guess(g, e, { title: g.id === p.owner ? 1 : 'x' }, true, 'music')).rejects.toThrow('GUESS_CLOSED')
+  })
+  const together = async (n = 4) => {
+    const p = await timed(n); await flow(p.ev, 'skip').catch(() => {})
+    await rpc('admin_update_event', { p_session: S, p_event: p.ev, p_patch: { answer_mode: 'together' } })
+    const s = await flow(p.ev, 'goto', p.e)
+    const owner = (await sql('select owner_id from quiz.entries where id=$1', [p.e]))[0].owner_id as string; const oi = p.guests.findIndex((g) => g.id === owner)
+    return { ...p, s, owner, oi, correct: { ...song(oi), person: owner } }
+  }
+  it('samlet svar: én svarfase, egen tid, ét tryk og samme point som hver for sig', async () => {
+    const p = await together(4); const [a, b] = p.guests.filter((g) => g.id !== p.owner); const me = p.guests[p.oi]
+    expect(p.s.entry).toMatchObject({ part: 'all', parts: ['all'], guessed: 0 }); expect(new Date(p.s.entry.deadline).getTime() - Date.now()).toBeGreaterThan(116000)
+    await expect(flow(p.ev, 'next_part')).rejects.toThrow('BAD_ACTION')
+    await guess(a, p.e, p.correct, true, 'all'); await guess(b, p.e, { person: a.id, title: 'forkert' }, false, 'all')
+    await expect(guess(b, p.e, { person: a.id }, true, 'person')).rejects.toThrow('GUESS_CLOSED')
+    await guess(me, p.e, { person: { [a.id]: true }, title: 1, artist: 1, year: 1 }, true, 'all')
+    const gs = await rpc('guest_state', { p_token: b.t }); expect(gs.entry).toMatchObject({ guessed: 2, expected: 4 }); expect((await rpc('guest_state', { p_token: me.t })).entry).toEqual(gs.entry)
+    // Ændres svaret, skrives alt forfra, så et felt kan slettes igen
+    await guess(b, p.e, { person: a.id }, true, 'all'); expect((await sql('select vals from quiz.guesses where entry_id=$1 and participant_id=$2', [p.e, b.id]))[0].vals).toEqual({ person: a.id })
+    expect((await p.state()).entry.guessed).toBe(3)
+    await flow(p.ev, 'lock'); const pts = await sql('select participant_id, sum(points)::int pt, sum(possible)::int mx from quiz.scores where entry_id=$1 group by 1', [p.e]); const of = (g: Guest) => pts.find((x: any) => x.participant_id === g.id)
+    expect(of(a)).toMatchObject({ pt: 9, mx: 9 }); expect(of(b)).toMatchObject({ pt: 0, mx: 9 }); expect(of(me)!.pt).toBeGreaterThan(0)
+    const s = await revealAll(p.ev); expect(s.owner_review.answered).toBe(true); expect(s.owner_review.points).toBe(of(me)!.pt)
+  })
+  it('samlet svar: tiden lukker præcis én gang, kladder tæller med, og pause holder tiden', async () => {
+    const p = await together(4); const a = p.guests.find((g) => g.id !== p.owner)!; const v = (await p.state()).event.version
+    await p.left(0.5); let s = await flow(p.ev, 'pause'); expect(s.entry.remaining_ms).toBeLessThan(600); await expect(guess(a, p.e, p.correct, true, 'all')).rejects.toThrow('GUESS_CLOSED'); expect(await up(p.ev)).toBe(false); await flow(p.ev, 'resume')
+    await guess(a, p.e, p.correct, false, 'all'); await p.left(-3); const r = await Promise.all(Array.from({ length: 20 }, () => up(p.ev))); expect(r.filter(Boolean)).toHaveLength(1)
+    s = await p.state(); expect(s.event.version).toBe(v + 3); expect(s.entry.phase).toBe('locked'); expect(s.entry.step).toBe(0)
+    expect((await sql('select sum(points)::int n from quiz.scores where entry_id=$1 and participant_id=$2', [p.e, a.id]))[0].n).toBe(9)
+  })
+  it('skift af svarmåde gælder først fra næste sang, og kun de to måder findes', async () => {
+    const p = await timed(4); await rpc('admin_update_event', { p_session: S, p_event: p.ev, p_patch: { answer_mode: 'together' } }); expect((await p.state()).entry.parts).toEqual(['person', 'music'])
+    await lock(p.ev); await revealAll(p.ev); expect((await flow(p.ev, 'next')).entry.parts).toEqual(['all'])
+    await rpc('admin_update_event', { p_session: S, p_event: p.ev, p_patch: { answer_mode: 'split' } }); await lock(p.ev); await revealAll(p.ev); expect((await flow(p.ev, 'next')).entry.parts).toEqual(['person', 'music'])
+    await expect(rpc('admin_update_event', { p_session: S, p_event: p.ev, p_patch: { answer_mode: 'x' } })).rejects.toThrow(); await expect(rpc('admin_update_event', { p_session: S, p_event: p.ev, p_patch: { together_seconds: 3 } })).rejects.toThrow()
+    for (const [sec, ms] of [[45, 45000], ['', null]] as const) {
+      const q = await timed(2); await rpc('admin_update_event', { p_session: S, p_event: q.ev, p_patch: { answer_mode: 'together', together_seconds: sec } }); await flow(q.ev, 'skip'); const d = (await flow(q.ev, 'goto', q.e)).entry.deadline
+      if (ms) expect(Math.abs(new Date(d).getTime() - Date.now() - ms)).toBeLessThan(3000); else expect(d).toBeNull()
+    }
   })
   it('sammenligningen vises først efter fuld afsløring og kan springes over', async () => {
     const p = await startRound(3); await lock(p.ev); await expect(flow(p.ev, 'compare')).rejects.toThrow('BAD_ACTION')

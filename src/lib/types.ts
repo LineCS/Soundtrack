@@ -1,5 +1,5 @@
 export type Cat = 'artist' | 'title' | 'album' | 'year' | 'extra' | 'person'
-export type Part = 'person' | 'music'
+export type Part = 'person' | 'music' | 'all'
 /** Point til deltagere (artist ...), for et årstal lige ved siden af (year_near) og til ejeren (pred_...). */
 export type Points = Record<Cat | 'year_near' | `pred_${Cat}`, number>
 export type Field = 'artist' | 'title' | 'album' | 'year' | 'extra' | 'own_year' | 'anecdote'
@@ -13,7 +13,7 @@ export interface Vals {
 export interface EventPublic {
   id: string; code: string; name: string; headline: string; subtitle: string; date: string | null; is_demo: boolean
   status: 'open' | 'live' | 'finished'; paused: boolean; submissions_open: boolean; screen: Screen; finale_step: number
-  version: number; ranking: 'percent' | 'points'; compare: boolean; session_no: number; mode: 'pool' | 'rounds'; min_answers: number; min_required: boolean
+  version: number; ranking: 'percent' | 'points'; compare: boolean; session_no: number; mode: 'pool' | 'rounds'; answer_mode?: 'split' | 'together'; together_seconds?: number | null; min_answers: number; min_required: boolean
   recommended_answers: number; music_status: 'idle' | 'playing' | 'paused'; now: string
 }
 export interface Queue {

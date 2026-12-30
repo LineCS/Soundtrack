@@ -22,7 +22,8 @@ const tv = await open('#/tv/' + s.event.display_token, false, { viewport: { widt
 const panel = await open('#/admin/' + ev, true, { viewport: { width: 1180, height: 820 } })
 const phones = await Promise.all(G.map((g, i) => open(`#/e/${code}/${g.t}`, i === 0)))
 const boss = phones[0]; const flow = async (a) => { const x = await state(); return rpc('admin_flow', { p_session: S, p_event: ev, p_action: a, p_version: x.event.version, p_arg: null }) }
-const till = async (f, ms = 30000) => { const end = Date.now() + ms; for (;;) { const x = await state(); if (f(x)) return x; if (Date.now() > end) throw new Error('Tiden løb ud: ' + JSON.stringify([x.entry?.part, x.entry?.phase, x.event.paused])); await sleep(120) } }
+// Hentes igen, for et svar midt i et skift kan have det gamle versionsnummer (en knap med det bliver bare afvist)
+const till = async (f, ms = 30000) => { const end = Date.now() + ms; for (;;) { const x = await state(); if (f(x)) return await state(); if (Date.now() > end) throw new Error('Tiden løb ud: ' + JSON.stringify([x.entry?.part, x.entry?.phase, x.event.paused])); await sleep(120) } }
 await flow('start_pool'); await flow('next')
 
 // 1. Alle skærme er fremme. To vælger uden at sende. Ingen trykker på noget.

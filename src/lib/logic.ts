@@ -1,4 +1,4 @@
-import type { AdminState, Cat, Field, Standing } from './types'
+import type { AdminState, Cat, Field, Part, Standing } from './types'
 
 export const LABEL: Record<Cat | Field, string> = {
   artist: 'Kunstner', title: 'Sangtitel', album: 'Album', year: 'Udgivelsesår', person: 'Personen bag', extra: 'Ekstra spørgsmål', anecdote: 'Anekdote', own_year: 'Personligt årstal',
@@ -6,6 +6,9 @@ export const LABEL: Record<Cat | Field, string> = {
 export const REVEAL_VERB: Record<string, string> = {
   artist: 'Afslør kunstneren', title: 'Afslør titlen', album: 'Afslør albummet', year: 'Afslør årstallet', person: 'Afslør personen', extra: 'Afslør ekstrasvaret', anecdote: 'Vis anekdoten', own_year: 'Vis det personlige årstal',
 }
+
+/** Spørgsmålet i den svarfase, der er åben. “all”: person og musik på én gang. */
+export const ASK: Record<Part, string> = { person: 'Hvem har valgt sangen?', music: 'Hvilket nummer er det?', all: 'Hvem har valgt sangen, og hvad hedder den?' }
 
 export interface Primary { action: string; label: string; hint?: string; arg?: string }
 
@@ -45,6 +48,7 @@ export function guide(s: AdminState): string {
     const all = (entry.guessed ?? 0) >= (entry.expected ?? 1)
     if (entry.phase === 'guessing' && entry.deadline && !all) return entry.part !== entry.parts.at(-1) ? `Quizzen går selv videre til musikken, når tiden er gået. ${tap}, hvis I er klar før.` : `Der lukkes selv for svar, når tiden er gået. ${tap}, hvis I er klar før.`
     if (entry.phase === 'guessing' && entry.part === 'person') return all ? `Alle har svaret. ${tap}.` : `Læs teksten højt. Gæsterne gætter på deres telefon, hvem der har valgt den. ${tap}, når de fleste har svaret.`
+    if (entry.phase === 'guessing' && entry.part === 'all') return all ? `Alle har svaret. ${tap}.` : `Gæsterne gætter både personen og nummeret på deres telefon. ${tap}, når de fleste har svaret.`
     if (entry.phase === 'guessing') return all ? `Alle har svaret. ${tap}.` : `Nu gætter gæsterne nummeret på deres telefon. ${tap}, når de fleste har svaret.`
     if (entry.phase === 'locked') return `Ingen kan ændre deres svar nu. ${tap}, så kommer facit på TV’et ét trin ad gangen.`
     if (entry.phase === 'revealing') return `Lad folk reagere. ${tap}, når I er klar til mere.`
