@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest'
+import { fmtPct, genitive, list, primaryAction, toCsv } from '../../src/lib/logic'
+import { buildQuery, spotifyUrl, toHits } from '../../src/lib/music'
+import type { AdminState } from '../../src/lib/types'
+
+const S = (ev: object, x: object = {}) => ({ event: { screen: 'lobby', mode: 'pool', paused: false, finale_step: 0, ...ev }, pool: { total: 5, remaining: 5, played: 0 }, questions: [], ...x }) as unknown as AdminState
+const e = (phase: string, step = 0, part = 'music') => ({ phase, step, part, parts: ['person', 'music'], steps: ['artist', 'person'], guessed: 3, expected: 12 })
+
+describe('den store knap', () => {
+  it('fører gennem hele forløbet', () => {
+    expect(primaryAction(S({}))).toMatchObject({ action: 'start_pool', label: 'Start quizzen' })
+    expect(primaryAction(S({ screen: 'round_intro' }))?.action).toBe('next')
+    expect(primaryAction(S({ screen: 'entry' }, { entry: e('guessing', 0, 'person') }))).toMatchObject({ action: 'next_part', label: 'Videre til musikken' })
+    expect(primaryAction(S({ screen: 'session' }))?.label).toBe('Start næste session')
+    expect(primaryAction(S({ screen: 'entry' }, { entry: e('guessing') }))).toMatchObject({ action: 'lock', hint: '3 af 12 har svaret' })
+    expect(primaryAction(S({ screen: 'entry' }, { entry: e('locked') }))?.label).toBe('Afslør kunstneren')
+    expect(primaryAction(S({ screen: 'entry' }, { entry: e('revealing', 1) }))?.label).toBe('Afslør personen')
+    expect(primaryAction(S({ screen: 'entry' }, { entry: e('done', 2), queue: { remaining: 2 } }))?.label).toBe('Næste besvarelse')
+    expect(primaryAction(S({ screen: 'entry' }, { entry: e('done', 2), queue: { remaining: 0 } }))?.label).toBe('Afslut puljen')
+    expect(primaryAction(S({ screen: 'round_done' }, { queue: { remaining: 0 } }))?.action).toBe('finale')
+    expect(primaryAction(S({ screen: 'finale', finale_step: 4 }))).toBeNull()
+    expect(primaryAction(S({ paused: true, screen: 'entry' }))?.action).toBe('resume')
+    expect(primaryAction(S({}, { pool: { total: 0, remaining: 0, played: 0 } }))).toBeNull()
+  })
+})
+describe('hjælpefunktioner', () => {
+  it('CSV til dansk Excel er sikker', () => expect(toCsv([['a;b', '=SUM(1)', 'x"y', 3, null]])).toBe('\ufeff"a;b";\'=SUM(1);"x""y";3;'))
+  it('navne og procent', () => { expect(genitive('Line')).toBe('Lines'); expect(genitive('Niclas')).toBe('Niclas’'); expect(list(['A', 'B', 'C'])).toBe('A, B og C'); expect(fmtPct(1, 3)).toBe('33,3 %'); expect(fmtPct(0, 0)).toBe('0 %') })
+})
+describe('musikopslag', () => {
+  it('samler udgaver og vælger tidligste år og rigtigt album', () => {
+    const h = toHits([
+      { id: 'a', title: 'Dancing Queen', score: 100, 'first-release-date': '2006-10-16', 'artist-credit': [{ name: 'ABBA' }], releases: [{ title: 'Arrival', date: '2006', 'release-group': { id: 'rg1', 'primary-type': 'Album' } }] },
+      { id: 'b', title: 'Dancing Queen', score: 95, 'first-release-date': '1976-08-15', 'artist-credit': [{ name: 'ABBA' }], releases: [{ title: 'Gold', date: '1992', 'release-group': { id: 'x', 'primary-type': 'Album', 'secondary-types': ['Compilation'] } }] },
+      { id: 'c', title: 'Noget andet', score: 20, 'artist-credit': [{ name: 'X' }] },
+    ])
+    expect(h).toHaveLength(1); expect(h[0]).toMatchObject({ year: 1976, album: 'Arrival' }); expect(h[0].cover).toContain('rg1')
+  })
+  it('fjerner søgesyntaks', () => expect(buildQuery('AC/DC', 'T.N.T. (OR "x")')).toMatch(/^recording:\(T\.N\.T\. or x\) AND artist:\(AC DC\)/))
+  it('Spotify-link', () => { expect(spotifyUrl({ link: 'https://open.spotify.com/track/1' })).toContain('/track/1'); expect(spotifyUrl({ artist: 'Björk', title: 'Jóga' })).toBe('https://open.spotify.com/search/Bj%C3%B6rk%20J%C3%B3ga') })
+})
