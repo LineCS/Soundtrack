@@ -53,7 +53,7 @@ export function AdminLive({ s, ctl, offset }: { s: AdminState; ctl: Ctl; offset:
         </> : ev.screen === 'finale' ? <><p className="over">Kåring</p><h2>{ev.finale_step ? 'Trin ' + ev.finale_step + ' af 4' : 'Klar til at kåre vinderne'}</h2></>
         : ev.screen === 'session' ? <><p className="over">Session {s.session.no} er slut</p><h2>{s.session.winners.length ? `${s.session.winners.map((w) => w.name).join(', ')} vinder` : 'Ingen fik point'}</h2></>
         : ev.screen === 'scoreboard' ? <><p className="over">Stillingen vises på skærmen</p></>
-        : ev.screen === 'round_intro' ? <><p className="over">Klar til start</p><h2>{s.queue?.title}</h2><p className="muted">{s.queue?.total} besvarelser fra {s.queue?.people} gæster.</p></>
+        : ev.screen === 'round_intro' ? <><p className="over">Klar til start</p><h2>{s.queue?.title}</h2><p className="muted">{s.queue?.total} {s.queue?.total === 1 ? 'besvarelse' : 'besvarelser'} fra {s.queue?.people} {s.queue?.people === 1 ? 'gæst' : 'gæster'}.</p></>
         : ev.screen === 'round_done' ? <><p className="over">Færdig</p><h2>{s.queue?.title} er spillet</h2>{!!s.queue?.skipped && <p className="muted">{s.queue.skipped} blev sprunget over. Du kan finde dem i listen nedenfor.</p>}</>
         : <><p className="over">Pauseskærm</p><h2>{s.pool.total ? `${s.pool.remaining} besvarelser venter i puljen` : 'Venter på de første besvarelser'}</h2>
           {lowGuests.length > 0 && <p className="muted">Har ikke sendt endnu: {lowGuests.map((g) => g.name).join(', ')}</p>}
@@ -64,6 +64,7 @@ export function AdminLive({ s, ctl, offset }: { s: AdminState; ctl: Ctl; offset:
     {before && <section className="tools"><h3>Før I starter</h3><ul className="ready">
       <li className={ev.display_online ? 'ok' : ''}><div><b>TV’et</b><small>{ev.display_online ? 'Forbundet' : 'Åbn siden på computeren ved TV’et, og vælg fuld skærm.'}</small></div>{tvLink}</li>
       <li className={subs ? 'ok' : ''}><div><b>Gæsterne</b><small>{subs ? `${subs} har sendt deres svar` : 'Send dem linket, så de kan vælge sange på deres telefon.'}</small></div><a className="btn ghost small" href={`#/admin/${ctl.id}/gaester`}>Vis link og QR-kode</a></li>
+      <li><div><b>Dig selv</b><small>Åbn gæstesiden i denne browser på din telefon. Så gætter du med og har den gule knap øverst på samme skærm.</small></div><a className="btn ghost small" href={`#/e/${ev.code}`}>Gæt selv med</a></li>
       <li className={ev.dj_online ? 'ok' : ''}><div><b>Musikken</b><small>{ev.dj_online ? 'Forbundet. Sangene starter af sig selv.' : 'Forbind Spotify på din Mac, så spiller sangene af sig selv.'}</small></div><a className="btn ghost small" href={`#/admin/${ctl.id}/indstillinger`}>Vis hvordan</a></li></ul>
       {!!check?.missing.length && <Note>Nogle sange mangler et Spotify-link og kan ikke spille af sig selv: {check.missing.map((x) => `${x.name} (${x.n})`).join(', ')}. Bed dem åbne deres svar og sætte et link ind.</Note>}</section>}
     {check?.now === false && ev.screen === 'entry' && !ev.paused && ev.dj_online && entry?.phase !== 'done' && <section className="tools warn"><p>Denne sang mangler et Spotify-link og spiller ikke af sig selv. Spring den over, eller lad en gæst finde den fra DJ-siden.</p></section>}

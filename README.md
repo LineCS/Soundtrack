@@ -21,7 +21,8 @@ Panelet skriver ved hvert trin, hvad man skal gøre nu. Quizmasteren kan nå hel
 1. Åbn kontrolpanelet, og indtast engangskoden. Vælg din egen adgangskode.
 2. Prøv **demoen** først. Bliv selv gæst i den med koden: dine egne svar kommer først, så du kan prøve ejerrollen.
 3. Send gæstelinket ud. Svar gemmes løbende.
-4. På aftenen: TV-visning, Spotify og Terminal-kommandoen på Mac’en ved TV’et. Panelet på en telefon. DJ-siden er kun reserve.
+4. På aftenen: åbn TV-visningen på Mac’en, og dobbeltklik på “Start musik.command”. Den laves ud fra `scripts/start-musik.sh` ved at indsætte arrangementernes DJ-nøgler og må ikke i git. Spotify-programmet skal være installeret. DJ-siden er kun reserve.
+5. Quizmasteren logger ind i panelet på sin egen telefon og åbner gæstesiden i samme browser. Så ligger den gule knap øverst, mens man selv gætter med. Er man logget ind i samme browser, har TV-visningen også en gul knap, og mellemrum eller højre pil gør det samme.
 
 Glemt adgangskode: kør i Supabase’ SQL-editor
 `update quiz.admin_account set password_hash = null, setup_code_hash = quiz.hash('en-ny-lang-kode') where id;`

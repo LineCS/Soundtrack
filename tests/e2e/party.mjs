@@ -82,6 +82,7 @@ await shot(guests[0], 'gaest-venter'); await shot(admin, 'admin-lobby')
 { const s = await guests[4].context().storageState(); const c = await browser.newContext({ ...phone, storageState: s }); const p = await c.newPage(); await p.goto(`${BASE}#/e/${code}`); await p.getByText('Tak, Eva').waitFor(); await c.close(); ok(true, 'Gæst genkendes efter lukning og genåbning af browseren') }
 
 const main = () => admin.locator('.action .btn:not(.second)')
+const go2 = (name) => btn(admin, name).click()
 const go = async (label) => { await main().filter({ hasText: label }).click() }
 await go('Start quizzen'); await tv.getByText('Hvem har valgt hvad?').waitFor(); await shot(tv, 'tv-intro')
 await go('Vis første besvarelse')
@@ -167,6 +168,18 @@ await btn(admin, /^Afslut session/).click(); await btn(admin, 'Kår sessionens v
 await tv.getByText('Tid til kåring').waitFor()
 for (const [l, n] of [['menneskekender', 'person'], ['musikekspert', 'musik'], ['samlede vinder', 'vinder'], ['hele stillingen', 'slut']]) { await go(l); await tv.waitForTimeout(3600); await shot(tv, 'tv-' + n) }
 ok(true, 'Quizzen kan afsluttes midt i en besvarelse, og vinderne kåres')
+// Quizmasteren styrer fra sin egen gæsteskærm og fra TV'et i samme browser
+{ const p = await admin.context().newPage(); p.on('pageerror', (e) => errors.push('boss: ' + e.message)); await p.setViewportSize({ width: 390, height: 844 })
+  await go2('Tilbage til quizzen'); await p.goto(`${BASE}#/e/${code}`); await p.getByLabel('Dit navn').fill('Chefen'); await btn(p, 'Kom i gang').click()
+  const rb = p.locator('.remote .btn'); await rb.waitFor(); const before = await admin.evaluate(() => localStorage.getItem('quizmaster')); ok(!!before, 'Den gule knap vises på quizmasterens egen gæsteskærm')
+  ok(await guests[0].locator('.remote').count() === 0, 'Andre gæster ser den ikke')
+  const l0 = await rb.innerText(); await rb.dblclick(); await p.waitForFunction((l) => document.querySelector('.remote .btn')?.innerText !== l, l0); await p.waitForTimeout(400); await shot(p, 'boss-telefon')
+  const l1 = await rb.innerText(); await p.waitForTimeout(3000); ok(await rb.innerText() === l1 && await main().innerText() === l1, 'Dobbelttryk på gæsteskærmen giver kun ét trin'); console.log('  ', [l0, l1].map((x) => x.split('\n')[0]).join(' -> '))
+  const t2 = await admin.context().newPage(); await t2.setViewportSize({ width: 1920, height: 1080 }); await t2.goto(tvUrl); await t2.locator('.tv-key').waitFor(); await t2.waitForTimeout(500); await shot(t2, 'tv-tast')
+  await t2.keyboard.press(' '); await t2.keyboard.press('ArrowRight'); await rb.filter({ hasNotText: l1.split('\n')[0] }).waitFor(); const l2 = await rb.innerText(); await admin.waitForTimeout(3000); ok(await main().innerText() === l2, 'Mellemrum på TV-visningen tager ét trin, også ved hurtige tryk')
+  await t2.locator('.tv-ctl .next').dblclick(); await rb.filter({ hasNotText: l2.split('\n')[0] }).waitFor(); const l3 = await rb.innerText(); await admin.waitForTimeout(3000); ok(await main().innerText() === l3 && (await t2.locator('.tv-ctl .next').innerText()).startsWith(l3.split('\n')[0]), 'Den gule knap på TV-visningen tager ét trin, også ved dobbelttryk'); ok(await tv.locator('.tv-ctl .next').count() === 0, 'Knappen findes ikke på en TV-visning uden login')
+  await tv.keyboard.press(' '); await tv.getByText('Log ind i kontrolpanelet').waitFor(); await admin.waitForTimeout(3000); ok(await main().innerText() === l3, 'En TV-visning uden login kan ikke styre')
+  await p.close(); await t2.close(); await btn(admin, 'Afslut og kår').click(); await btn(admin, 'Gå til kåringen').last().click(); for (const l of ['menneskekender', 'musikekspert', 'samlede vinder', 'hele stillingen']) await go(l) }
 await shot(guests[0], 'gaest-slut')
 await admin.getByRole('link', { name: 'Resultater' }).click(); await admin.locator('.board').first().waitFor(); await shot(admin, 'admin-resultater', { fullPage: true })
 await admin.getByRole('link', { name: 'Kategorier' }).click(); await btn(admin, 'Ret', true).first().click(); await shot(admin, 'admin-kategorier'); await btn(admin, 'Gem kategorien').click(); await admin.locator('.editor').waitFor({ state: 'detached' })

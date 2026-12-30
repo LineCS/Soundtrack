@@ -1,6 +1,7 @@
 node_modules
 dist
 .DS_Store
+*.command
 .env.local
 tests/e2e/shots
 *.tsbuildinfo

@@ -4,7 +4,9 @@ import { LABEL, list, newToken } from '../lib/logic'
 import type { Cat, Entry, Guess, GuestQuestion, GuestState, Vals } from '../lib/types'
 import { useCountdown, useLive } from '../lib/useLive'
 import { Award, Board, Note, Prose, Vinyl } from '../ui/bits'
+import { adminSession } from '../lib/remote'
 import { CategoryForm, clearGone } from './CategoryForm'
+import { Remote } from './Remote'
 
 interface Info { name: string; headline: string; subtitle: string; welcome: string; date: string | null; status: string; submissions_open: boolean }
 const store = { get: (k: string) => { try { return localStorage.getItem(k) } catch { return null } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* privat tilstand */ } }, del: (k: string) => { try { localStorage.removeItem(k) } catch { /* */ } } }
@@ -101,6 +103,7 @@ function Session({ token, code, onLost }: { token: string; code: string; onLost:
   const answers = useAnswers(token, state, refresh)
   const [open, setOpen] = useState<string | null>(null)
   const [mine, setMine] = useState(false)
+  const [boss] = useState(adminSession)
   const screen = state?.event.screen; const entryId = state?.entry?.id
   // Når der skal gættes, skal telefonen selv skifte tilbage, medmindre gæsten er midt i at skrive.
   const writing = useRef(false); writing.current = !!open
@@ -112,7 +115,7 @@ function Session({ token, code, onLost }: { token: string; code: string; onLost:
   const { event: ev } = state
   const answering = mine || (ev.status === 'open' && !state.me.submitted && ev.submissions_open)
   const q = open ? state.questions.find((x) => x.id === open) : undefined
-  const bar = <>{offline && <div className="offline" role="status">Ingen forbindelse. Dine svar er gemt på telefonen.</div>}{ev.is_demo && <div className="demo-tag">Demo</div>}</>
+  const bar = <>{boss && !open && <Remote session={boss} event={ev.id} />}{offline && <div className="offline" role="status">Ingen forbindelse. Dine svar er gemt på telefonen.</div>}{ev.is_demo && <div className="demo-tag">Demo</div>}</>
 
   if (answering) {
     const live = ev.screen === 'entry' && state.entry?.phase === 'guessing'

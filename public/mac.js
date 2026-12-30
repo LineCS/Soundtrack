@@ -53,7 +53,8 @@ function run(argv) {
     var t = app.doShellScript("curl -s -m 8 -H 'content-type: application/json' -H 'apikey: " + KEY + "' -d '" + JSON.stringify(body) + "' " + API + fn)
     return t ? JSON.parse(t) : null
   }
-  var sp = Application('Spotify')
+  var sp
+  try { sp = Application('Spotify') } catch (e) { return 'Spotify-programmet er ikke installeret på denne Mac. Hent det på spotify.com/download, log ind, og prøv igen.' }
   try { if (!sp.running()) { sp.launch(); delay(4) } sp.playerState() } catch (e) {
     return 'Kan ikke styre Spotify. Åbn Spotify-appen. Har du sagt nej til, at Terminal må styre den, så slå det til i Systemindstillinger > Anonymitet & sikkerhed > Automatisering.'
   }
@@ -61,7 +62,7 @@ function run(argv) {
   var m = {}, bad = 0
   for (;;) {
     try {
-      var s = call('dj_state', {})
+      var s = call('dj_state', { p_mac: true })
       if (s && s.message) return s.message === 'NO_EVENT' ? 'Nøglen passer ikke. Kopiér kommandoen igen fra kontrolpanelet.' : 'Serveren svarede med en fejl. Prøv igen.'
       if (bad > 2) say('Forbindelsen er tilbage')
       bad = 0

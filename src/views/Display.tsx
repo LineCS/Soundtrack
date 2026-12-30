@@ -1,23 +1,41 @@
 import { QRCodeSVG } from 'qrcode.react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { LABEL, appUrl, list } from '../lib/logic'
-import type { DisplayState, Entry, Standing } from '../lib/types'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { LABEL, appUrl, list, primaryAction } from '../lib/logic'
+import { adminSession, useNext, useNextKey } from '../lib/remote'
+import type { AdminState, DisplayState, Entry, Standing } from '../lib/types'
 import { useCountdown, useLive, useWakeLock } from '../lib/useLive'
 import { Award, Board, Compare, Vinyl } from '../ui/bits'
 
 export function Display({ token }: { token: string }) {
-  const { state, error, offline, offset } = useLive<DisplayState>('display_state', { p_token: token }, ['flow', 'guests', 'guess'])
+  const { state, error, offline, offset, refresh } = useLive<DisplayState>('display_state', { p_token: token }, ['flow', 'guests', 'guess'])
   const [full, setFull] = useState(false)
+  const [boss] = useState(adminSession)
+  const { next, busy, msg } = useNext(state?.event.id)
+  useNextKey(useCallback(() => void next().then(refresh), [next, refresh]))
   useWakeLock()
   useEffect(() => { const f = () => setFull(!!document.fullscreenElement); document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f) }, [])
   if (error) return <main className="tv"><div className="tv-center"><Vinyl /><h1>Linket virker ikke</h1><p className="lede">Åbn TV-visningen igen fra kontrolpanelet.</p></div></main>
   return <main className="tv">
     {state ? <Scene s={state} offset={offset} /> : <div className="tv-center"><Vinyl spin /></div>}
-    {!full && document.fullscreenEnabled && <button className="fs" onClick={() => void document.documentElement.requestFullscreen().catch(() => {})}>Fuld skærm</button>}
+    <div className="tv-ctl">{!full && document.fullscreenEnabled && <button onClick={(e) => { e.currentTarget.blur(); void document.documentElement.requestFullscreen().catch(() => {}) }}>Fuld skærm</button>}
+      {boss && state && <NextButton session={boss} event={state.event.id} version={state.event.version} busy={busy} next={next} refresh={refresh} />}</div>
+    {!full && !msg && boss && <span className="tv-key">Mellemrum eller højre pil gør det samme som den gule knap</span>}
+    {msg && <span className="tv-key" role="status">{msg}</span>}
     {offline && <span className="tv-off">Venter på forbindelse</span>}
     {state?.event.is_demo && <span className="tv-demo">Demo</span>}
   </main>
 }
+
+/** Vises kun, når quizmasteren er logget ind i samme browser. Teksten er den samme som i panelet og røber intet. */
+function NextButton({ session, event, version, busy, next, refresh }: { session: string; event: string; version: number; busy: boolean; next: ReturnType<typeof useNext>['next']; refresh: () => Promise<void> }) {
+  const { state: s, error, refresh: again } = useLive<AdminState>('admin_state', { p_session: session, p_event: event }, ['flow', 'guests', 'guess'])
+  useEffect(() => { void again() }, [version, again])
+  const step = s && !error ? primaryAction(s) : null
+  if (!s || !step) return null
+  return <button className="next" disabled={busy} onClick={(e) => { e.currentTarget.blur(); void next({ version: s.event.version, step }).then(() => Promise.all([refresh(), again()])) }}>{step.label} ›</button>
+}
+
+const some = (n: number | undefined, one: string, more: string) => `${n ?? 0} ${n === 1 ? one : more}`
 
 function Scene({ s, offset }: { s: DisplayState; offset: number }) {
   const { event: ev, entry } = s; const percent = ev.ranking === 'percent'
@@ -25,7 +43,7 @@ function Scene({ s, offset }: { s: DisplayState; offset: number }) {
   if (ev.screen === 'entry' && entry && s.review) return <CompareScene key="compare" s={s} />
   if (ev.screen === 'entry' && entry) return <EntryScene key={entry.id} s={s} e={entry} offset={offset} />
   if (ev.screen === 'round_intro') return <div className="tv-center" key="intro"><Vinyl spin /><p className="over">{s.queue?.kind === 'round' ? 'Næste kategori' : ev.headline}</p><h1>{s.queue?.kind === 'round' ? s.queue.title : 'Hvem har valgt hvad?'}</h1>
-    <p className="lede">{s.queue?.kind === 'round' ? s.queue.prompt : `${s.queue?.total} bekendelser fra ${s.queue?.people} gæster i ${s.queue?.categories} kategorier`}</p></div>
+    <p className="lede">{s.queue?.kind === 'round' ? s.queue.prompt : `${some(s.queue?.total, 'bekendelse', 'bekendelser')} fra ${some(s.queue?.people, 'gæst', 'gæster')} i ${some(s.queue?.categories, 'kategori', 'kategorier')}`}</p></div>
   if (ev.screen === 'round_done') return <div className="tv-center" key="done"><Vinyl /><h1>{s.queue?.kind === 'round' ? 'Runden er slut' : 'Alle bekendelser er afsløret'}</h1><p className="lede">Hvad overraskede jer mest?</p></div>
   if (ev.screen === 'scoreboard' && s.standings) return <BoardScene key="board" title="Stillingen" rows={s.standings} percent={percent} note={percent ? 'Score: andel af mulige gættepoint, justeret for hvor godt man forudsagde de andre på egne sange.' : undefined} />
   if (ev.screen === 'session' && s.session) { const w = s.session.winners; return <BoardScene key="session" over={`Session ${s.session.no}`} title={w.length ? `${list(w.map((x) => x.name))} vinder` : 'Sessionen er slut'} rows={s.session.standings} percent={percent} /> }

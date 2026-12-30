@@ -68,10 +68,9 @@ export function Settings({ s, ctl }: { s: AdminState; ctl: Ctl }) {
     <section className="panel"><h2>Skærme</h2><div className="cols">
       <div><h3>TV eller projektor</h3><p className="muted">Åbn på den computer, der er sluttet til TV’et, og tryk på fuld skærm.</p><div className="row wrap"><a className="btn" href={tv} target="_blank" rel="noreferrer">Åbn TV-visning</a><Copy text={tv} label="Kopiér link" /></div></div>
       <div><h3>DJ-siden, kun som reserve</h3><p className="muted">Bruges, hvis Mac’en ikke kan spille. Den viser sangens navn, så den, der åbner den, kan ikke gætte med på den sang.</p><div className="row wrap"><a className="btn ghost" href={dj} target="_blank" rel="noreferrer">Åbn DJ-siden</a><Copy text={dj} label="Kopiér link" /></div><details><summary>Vis QR-kode til DJ’en</summary><Qr url={dj} size={180} /></details></div></div></section>
-    <section className="panel" id="musik"><h2>Musik fra din Mac</h2><p>Mac’en spiller selv hver sang i Spotify, så ingen skal være DJ. {ev.dj_online && <strong className="ok-text">Forbundet</strong>}</p>
-      <ol className="steps"><li>Åbn Spotify på Mac’en, og log ind. Slå beskeder om nye sange fra i Spotifys indstillinger, så titlen ikke popper op på TV’et.</li>
-        <li>Åbn programmet Terminal. Tryk Cmd og mellemrum, skriv Terminal, og tryk Enter.</li>
-        <li>Kopiér kommandoen, sæt den ind i Terminal med Cmd og V, og tryk Enter.<div className="row wrap"><Copy text={mac} label="Kopiér kommandoen" /></div></li>
+    <section className="panel" id="musik"><h2>Musik fra din Mac</h2><p>Mac’en spiller selv hver sang i Spotify, så ingen skal være DJ. {ev.dj_online && <strong className="ok-text">Forbundet</strong>}{!ev.dj_online && <strong>Ikke forbundet endnu</strong>}</p>
+      <ol className="howto"><li>Hent <a href="https://www.spotify.com/download/mac/" target="_blank" rel="noreferrer">Spotify-programmet</a> til Mac’en, og log ind. Spotify i browseren er ikke nok. Slå beskeder om nye sange fra i Spotifys indstillinger, så titlen ikke popper op på TV’et.</li>
+        <li>Dobbeltklik på filen “Start musik” i mappen Soundtrack på Mac’en, og vælg arrangementet.<details><summary>Har du ikke filen?</summary><p>Åbn programmet Terminal, sæt kommandoen ind med Cmd og V, og tryk Enter.</p><Copy text={mac} label="Kopiér kommandoen" /></details></li>
         <li>Spørger Mac’en, om Terminal må styre Spotify, så tryk OK. Der skal stå “Klar”. Lad vinduet være åbent hele aftenen, og læg det om bag TV-visningen.</li></ol></section>
     <form className="panel stack" onSubmit={(e) => { e.preventDefault(); void save() }}><h2>Arrangementet</h2>
       {text('name', 'Navn')}{text('headline', 'Overskrift til gæsterne', true)}{text('subtitle', 'Undertitel', true)}
