@@ -15,7 +15,12 @@ describe('den store knap', () => {
     expect(primaryAction(S({ screen: 'entry' }, { entry: e('guessing') }))).toMatchObject({ action: 'lock', hint: '3 af 12 har svaret' })
     expect(primaryAction(S({ screen: 'entry' }, { entry: e('locked') }))?.label).toBe('Afslør kunstneren')
     expect(primaryAction(S({ screen: 'entry' }, { entry: e('revealing', 1) }))?.label).toBe('Afslør personen')
-    expect(primaryAction(S({ screen: 'entry' }, { entry: e('done', 2), queue: { remaining: 2 } }))?.label).toBe('Næste besvarelse')
+    expect(primaryAction(S({ screen: 'entry' }, { entry: e('done', 2), queue: { remaining: 2 } }))).toMatchObject({ action: 'show_scoreboard', label: 'Vis stillingen' })
+    expect(primaryAction(S({ screen: 'scoreboard' }, { queue: { remaining: 2 }, items: [{ phase: 'done' }, { phase: 'pending' }] }))).toMatchObject({ action: 'next', label: 'Næste besvarelse' })
+    // Vises stillingen midt i en besvarelse, går knappen tilbage til den. Den må aldrig springe den over eller gå i ring
+    expect(primaryAction(S({ screen: 'scoreboard' }, { queue: { remaining: 2 }, items: [{ phase: 'locked' }] }))?.action).toBe('hide_scoreboard')
+    expect(primaryAction(S({ screen: 'entry' }, { entry: e('done', 2), queue: { remaining: 2 }, items: [{ phase: 'done' }, { phase: 'revealing' }] }))?.action).toBe('next')
+    expect(primaryAction(S({ screen: 'scoreboard' }, { queue: { remaining: 0 }, items: [{ phase: 'done' }] }))?.action).toBe('hide_scoreboard')
     expect(primaryAction(S({ screen: 'entry' }, { entry: e('done', 2), queue: { remaining: 0 } }))?.label).toBe('Afslut puljen')
     expect(primaryAction(S({ screen: 'round_done' }, { queue: { remaining: 0 } }))?.action).toBe('finale')
     expect(primaryAction(S({ screen: 'finale', finale_step: 4 }))).toBeNull()

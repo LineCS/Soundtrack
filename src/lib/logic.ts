@@ -12,6 +12,9 @@ export const ASK: Record<Part, string> = { person: 'Hvem har valgt sangen?', mus
 
 export interface Primary { action: string; label: string; hint?: string; arg?: string }
 
+/** Er en besvarelse åben, uden at facit er vist helt? Så skal stillingen føre tilbage til den og ikke videre. */
+const open = (s: AdminState) => !!s.items?.some((x) => ['guessing', 'locked', 'revealing'].includes(x.phase))
+
 /** Den ene store knap. Quizmasteren skal kunne komme gennem hele aftenen ved kun at trykke på den. */
 export function primaryAction(s: AdminState): Primary | null {
   const { event: ev, entry, queue, pool } = s
@@ -20,12 +23,15 @@ export function primaryAction(s: AdminState): Primary | null {
     const next = ['Kår aftenens menneskekender', 'Kår aftenens musikekspert', 'Kår aftenens samlede vinder', 'Vis hele stillingen'][ev.finale_step]
     return next ? { action: 'finale_next', label: next } : null
   }
+  if (ev.screen === 'scoreboard' && queue && queue.remaining > 0 && !open(s)) return { action: 'next', label: 'Næste besvarelse', hint: `${queue.remaining} tilbage` }
   if (ev.screen === 'scoreboard') return { action: 'hide_scoreboard', label: 'Tilbage til quizzen' }
   if (ev.screen === 'session') return pool.remaining ? { action: 'next', label: 'Start næste session', hint: `${pool.remaining} besvarelser tilbage` } : { action: 'finale', label: 'Gå til aftenens kåring' }
   if (ev.screen === 'entry' && entry) {
     if (entry.phase === 'guessing' && entry.part !== entry.parts.at(-1)) return { action: 'next_part', label: 'Videre til musikken', hint: `${entry.guessed} af ${entry.expected} har svaret` }
     if (entry.phase === 'guessing') return { action: 'lock', label: 'Luk for gæt', hint: `${entry.guessed} af ${entry.expected} har svaret` }
     if (entry.phase === 'locked' || entry.phase === 'revealing') return { action: 'reveal', label: REVEAL_VERB[entry.steps[entry.step]] ?? 'Afslør mere', hint: `Trin ${entry.step + 1} af ${entry.steps.length}` }
+    // Stillingen kommer mellem sangene, men ikke efter den sidste, så kåringen stadig er en overraskelse.
+    if (queue && queue.remaining > 0 && !open(s)) return { action: 'show_scoreboard', label: 'Vis stillingen', hint: `${queue.remaining} tilbage` }
     return queue && queue.remaining > 0 ? { action: 'next', label: 'Næste besvarelse', hint: `${queue.remaining} tilbage` } : { action: 'next', label: queue?.kind === 'round' ? 'Afslut runden' : 'Afslut puljen' }
   }
   if (ev.screen === 'round_intro') return { action: 'next', label: 'Vis første besvarelse' }

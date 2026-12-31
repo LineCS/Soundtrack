@@ -48,7 +48,7 @@ function Scene({ s, offset }: { s: DisplayState; offset: number }) {
   if (ev.screen === 'round_intro') return <div className="tv-center" key="intro"><Vinyl spin /><h1>{s.queue?.kind === 'round' ? s.queue.title : 'Hvem har valgt hvad?'}</h1>
     <p className="lede">{s.queue?.kind === 'round' ? some(s.queue.total, 'bekendelse', 'bekendelser') : `${some(s.queue?.total, 'bekendelse', 'bekendelser')} fra ${some(s.queue?.people, 'gæst', 'gæster')} i ${some(s.queue?.categories, 'kategori', 'kategorier')}`}</p></div>
   if (ev.screen === 'round_done') return <div className="tv-center" key="done"><Vinyl /><h1>{s.queue?.kind === 'round' ? 'Runden er slut' : 'Alle bekendelser er afsløret'}</h1><p className="lede">Hvad overraskede jer mest?</p></div>
-  if (ev.screen === 'scoreboard' && s.standings) return <BoardScene key="board" title="Stillingen" rows={s.standings} percent={percent} />
+  if (ev.screen === 'scoreboard' && s.standings) return <Ladder key={'board' + s.pool.played} event={ev.id} played={s.pool.played} rows={s.standings} percent={percent} />
   if (ev.screen === 'session' && s.session) { const w = s.session.winners; return <BoardScene key="session" over={`Session ${s.session.no}`} title={w.length ? `${list(w.map((x) => x.name))} vinder` : 'Sessionen er slut'} rows={s.session.standings} percent={percent} /> }
   if (ev.screen === 'finale') {
     if (ev.finale_step >= 4 && s.standings) return <BoardScene key="final" title="Tak for i aften" rows={s.standings} percent={percent} />
@@ -80,6 +80,47 @@ function BoardScene({ rows, percent, title, over }: { rows: Standing[]; percent:
       {rows.map((r) => <li key={r.id} className={r.rank === 1 && r.score ? 'first' : ''}><i>{r.rank}</i><span>{r.name}</span><b>{percent ? fmtScore(r.score) : r.total}</b></li>)}</ol>
       : <p className="lede">Stillingen kommer efter den første sang.</p>}</div></div>
 }
+interface Seen { played: number; rows: { id: string; rank: number; score: number; total: number }[]; before: Seen['rows'] | null }
+/** Stillingen, sidst den blev vist. TV'et husker den selv, også efter en genindlæsning, så man kan se, hvem der rykker. */
+function recall(event: string, played: number): Seen['rows'] | null {
+  try {
+    const x = JSON.parse(localStorage.getItem('stilling:' + event) ?? 'null') as Seen | null
+    return !x || x.played > played ? null : x.played === played ? x.before : x.rows
+  } catch { return null }
+}
+const HOLD = 1600
+
+/** Stillingen mellem sangene: først som den var, så rykker navnene på plads, og førerpladsen fejres. */
+function Ladder({ event, played, rows, percent }: { event: string; played: number; rows: Standing[]; percent: boolean }) {
+  const [old] = useState(() => recall(event, played)); const [moved, setMoved] = useState(!old)
+  const fit = useFit('stilling' + rows.length); const list_ = useRef<HTMLOListElement>(null)
+  const two = rows.length > 6; const was = (id: string) => old?.find((x) => x.id === id)
+  useEffect(() => {
+    try { localStorage.setItem('stilling:' + event, JSON.stringify({ played, before: old, rows: rows.map(({ id, rank, score, total }) => ({ id, rank, score, total })) } satisfies Seen)) } catch { /* så vises den uden bevægelse næste gang */ }
+  }, [event, played, rows, old])
+  useLayoutEffect(() => {
+    if (!old) return
+    const t = window.setTimeout(() => setMoved(true), HOLD); const run: Animation[] = []
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const li = [...(list_.current?.children ?? [])] as HTMLElement[]; const at = li.map((x) => x.getBoundingClientRect())
+      const place = (id: string) => { const i = old.findIndex((x) => x.id === id); return i < 0 ? old.length : i }
+      const before = rows.map((r, i) => ({ i, p: place(r.id) })).sort((a, b) => a.p - b.p || a.i - b.i)
+      before.forEach(({ i }, from) => { if (from !== i) run.push(li[i].animate([{ transform: `translate(${at[from].left - at[i].left}px, ${at[from].top - at[i].top}px)` }, { transform: 'none' }], { duration: 1300, delay: HOLD, fill: 'backwards', easing: 'cubic-bezier(.3,.9,.3,1)' })) })
+    }
+    return () => { clearTimeout(t); run.forEach((x) => x.cancel()) }
+    // Kun når scenen kommer frem. Rettes et point bagefter, skifter tallene bare.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const top = rows.filter((r) => r.rank === 1 && r.score > 0); const fresh = !!old && top.some((r) => was(r.id)?.rank !== 1)
+  const lead = !top.length ? '' : top.length > 3 ? `${top.length} deler førstepladsen` : top.length > 1 ? `${list(top.map((r) => r.name))} deler førstepladsen` : fresh ? `${top[0].name} overtager føringen` : `${top[0].name} fører`
+  return <div className="tv-board tv-ladder">{moved && !!top.length && <div className="tv-confetti" aria-hidden="true">{Array.from({ length: 36 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 9) * 0.13}s`, animationDuration: `${2.6 + (i % 5) * 0.35}s` }} />)}</div>}
+    <div ref={fit}><h1>Stillingen</h1><p className={`tv-lead ${moved ? 'on' : ''}`}>{lead || 'Første point er stadig i spil'}</p>
+      <ol ref={list_} className={`tv-rank ${two ? 'two' : ''}`} style={{ gridTemplateRows: `repeat(${two ? Math.ceil(rows.length / 2) : rows.length}, auto)` }}>
+        {rows.map((r, i) => { const o = was(r.id); const v = moved || !o ? r : o; const up = o ? o.rank - r.rank : 0
+          return <li key={r.id} className={`${moved && r.rank === 1 && r.score ? 'first' : ''} ${up > 0 ? 'up' : ''} ${old ? '' : 'in'}`} style={old ? undefined : { animationDelay: `${(rows.length - 1 - i) * 0.14}s` }}>
+            <i>{v.rank}</i><span>{r.name}</span><em>{moved && up > 0 ? `▲ ${up}` : ''}</em><b>{percent ? fmtScore(v.score) : v.total}</b></li> })}</ol></div></div>
+}
+
 function CompareScene({ s }: { s: DisplayState }) {
   const r = s.review!; const fit = useFit(JSON.stringify(r))
   const names = (ok: boolean) => r.people.filter((p) => p.points > 0 === ok).map((p) => p.name)
